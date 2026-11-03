@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+*.pyo
+data/
+portable.txt
+tests/_tmp*/
+error.log
+*.bak
+.venv/
+venv/
