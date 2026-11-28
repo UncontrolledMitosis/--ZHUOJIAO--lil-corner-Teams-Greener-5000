@@ -79,3 +79,18 @@ freezes. Use in line with your company policy.
 ## Status
 
 Chinese UI today; English UI planned. Cat/dog original art and v2.0 are next.
+
+## Support
+
+Zhuojiao is made by an independent author in their spare time, out of interest.
+
+If it brings a little warmth to your workday, you can buy me a coffee. Completely
+optional; no features are locked behind it.
+
+<p align="center">
+  <img src="docs/support/wechat.png" width="260" alt="WeChat support QR">
+</p>
+
+## License
+
+Code is MIT; bundled fonts are OFL-1.1. See `THIRD_PARTY_NOTICES.md`.

@@ -78,6 +78,16 @@ python -m unittest discover -s tests
 当前中文界面、Windows、原版小猫线 **v1.10.x**。
 接下来：原创猫/狗角色、英文界面，然后进入 **v2.0.0**。
 
+## 支持桌角 / Support
+
+桌角是一个独立作者利用兴趣和业余时间做的小工具。
+
+如果它给你的上班日带来了一点点暖意，可以请作者喝杯咖啡。完全自愿，不影响任何功能。
+
+<p align="center">
+  <img src="docs/support/wechat.png" width="260" alt="微信赞赏码">
+</p>
+
 ## 许可
 
 代码 MIT；内置字体为 OFL-1.1，详见 `THIRD_PARTY_NOTICES.md`。
