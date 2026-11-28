@@ -1,6 +1,24 @@
-# Zhuojiao (桌角)
+<p align="center">
+  <img src="assets/icon.png" width="120" alt="Zhuojiao icon">
+</p>
 
-> A quiet little corner for your workday.
+<h1 align="center">Zhuojiao (桌角)</h1>
+
+<p align="center">
+  A quiet little corner for your workday.
+</p>
+
+<p align="center">
+  Pure Python stdlib · fully offline · no account · Windows
+</p>
+
+<p align="center">
+  <a href="https://github.com/UncontrolledMitosis/zhuojiao/releases/latest">Download</a>
+  ·
+  <a href="README.md">中文</a>
+</p>
+
+---
 
 Zhuojiao is a small Windows desktop companion and a calm little game. It combines
 the things you need for work — a countdown, notes, todos — with the things you
