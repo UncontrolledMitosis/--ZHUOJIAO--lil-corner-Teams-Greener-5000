@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/icon.png" width="120" alt="Zhuojiao icon">
+  <img src="docs/screenshots/hero.png" alt="Zhuojiao" width="100%">
 </p>
 
 <h1 align="center">Zhuojiao (桌角)</h1>

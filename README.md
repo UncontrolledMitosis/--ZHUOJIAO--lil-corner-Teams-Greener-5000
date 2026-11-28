@@ -1,4 +1,4 @@
-![桌角](assets/social-preview.png)
+![桌角](docs/screenshots/hero.png)
 
 # 桌角
 
