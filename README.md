@@ -6,7 +6,7 @@
 
 Windows 10/11 · 纯 Python · 完全离线 · 不登录
 
-**[⬇ 下载 Windows 便携版](https://github.com/UncontrolledMitosis/zhuojiao/releases/latest)** ·
+**[⬇ 下载 Windows 便携版](https://github.com/UncontrolledMitosis/--ZHUOJIAO--lil-corner-Teams-Greener-5000/releases/latest)** ·
 [先看看它](#先看看它) · [远程办公友好](#远程办公友好) · [English](README.en.md)
 
 ---
@@ -58,7 +58,7 @@ Slack 等客户端*可能*有效，但不同版本和公司策略会有差异，
 ## 下载
 
 1. 电脑上有 **Python 3.8+**（安装时勾选 *Add python.exe to PATH*）。
-2. 到 [Releases](https://github.com/UncontrolledMitosis/zhuojiao/releases/latest) 下载便携版。
+2. 到 [Releases](https://github.com/UncontrolledMitosis/--ZHUOJIAO--lil-corner-Teams-Greener-5000/releases/latest) 下载便携版。
 3. 解压，双击 `启动.bat`。
 
 不需要 `pip install`，不需要管理员权限，不会写注册表。
