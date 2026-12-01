@@ -1,4 +1,4 @@
-﻿__pycache__/
+__pycache__/
 *.py[cod]
 *.pyo
 data/
@@ -15,3 +15,5 @@ docs/readme/_raw/
 
 # 调试符号
 *.pdb
+*.bak
+*.bak_*
