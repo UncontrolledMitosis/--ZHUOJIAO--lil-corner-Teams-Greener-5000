@@ -13,6 +13,19 @@ Windows 上的本地桌面陪伴工具：把下班倒计时、便笺、待办、
 [环境要求](#环境要求) ·
 [已知限制](#已知限制)
 
+
+---
+
+## 图文介绍
+
+一页一页看完会更快一些：
+
+| | | |
+|---|---|---|
+| ![防挂机工具还养了只猫](docs/readme/intro/01.png) | ![在线陪伴怎么防挂机](docs/readme/intro/02.png) | ![团子](docs/readme/intro/03.png) |
+| ![桌面上的小农场](docs/readme/intro/04.png) | ![鱼塘](docs/readme/intro/05.png) | ![便笺待办倒计时](docs/readme/intro/06.png) |
+| ![随手记和到点提醒](docs/readme/intro/07.png) | ![怎么开始使用](docs/readme/intro/08.png) | |
+
 ---
 
 ## 团子
@@ -150,3 +163,12 @@ python -X utf8 app_v2.py
 [MIT](LICENSE) © 2026 UncontrolledMitosis
 
 用到的第三方字体和库，授权说明见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。
+---
+
+## 支持
+
+如果你觉得桌角有点用，可以请我喝杯咖啡。完全自愿，不影响任何功能。
+
+<img src="docs/readme/paypal-qr.png" alt="PayPal 收款二维码" width="220">
+
+扫描上面的 PayPal 收款码即可。
