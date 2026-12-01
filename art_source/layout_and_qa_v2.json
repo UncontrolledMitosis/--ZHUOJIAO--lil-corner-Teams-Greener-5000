@@ -1,0 +1,348 @@
+{
+  "atlas_size": [
+    948,
+    1659
+  ],
+  "grid": [
+    4,
+    7
+  ],
+  "cell_size": [
+    237,
+    237
+  ],
+  "pets": [
+    {
+      "id": "cat_awake",
+      "cell_rect": [
+        0,
+        0,
+        237,
+        237
+      ],
+      "subject_rect": [
+        42,
+        36,
+        152,
+        165
+      ],
+      "paw_bottom_y": 199,
+      "white_rows_below_paw": 37,
+      "minimum_white_rows_below_entire_subject": 36,
+      "file": "assets/pets/cat_awake.png"
+    },
+    {
+      "id": "cat_sleep",
+      "cell_rect": [
+        237,
+        0,
+        237,
+        237
+      ],
+      "subject_rect": [
+        32,
+        91,
+        173,
+        110
+      ],
+      "paw_bottom_y": 195,
+      "white_rows_below_paw": 41,
+      "minimum_white_rows_below_entire_subject": 36,
+      "file": "assets/pets/cat_sleep.png"
+    },
+    {
+      "id": "dog_awake",
+      "cell_rect": [
+        474,
+        0,
+        237,
+        237
+      ],
+      "subject_rect": [
+        42,
+        41,
+        152,
+        160
+      ],
+      "paw_bottom_y": 200,
+      "white_rows_below_paw": 36,
+      "minimum_white_rows_below_entire_subject": 36,
+      "file": "assets/pets/dog_awake.png"
+    },
+    {
+      "id": "dog_sleep",
+      "cell_rect": [
+        711,
+        0,
+        237,
+        237
+      ],
+      "subject_rect": [
+        32,
+        99,
+        172,
+        102
+      ],
+      "paw_bottom_y": 196,
+      "white_rows_below_paw": 40,
+      "minimum_white_rows_below_entire_subject": 36,
+      "file": "assets/pets/dog_sleep.png"
+    }
+  ],
+  "unchanged_original_region": {
+    "rect": [
+      0,
+      300,
+      948,
+      1359
+    ],
+    "pixel_identical": true
+  },
+  "plants": [
+    {
+      "id": "pumpkin_stage_01",
+      "file": "assets/plants/pumpkin/stage_01.png",
+      "atlas_rect": [
+        0,
+        0,
+        320,
+        320
+      ],
+      "root_baseline_y": 286,
+      "existing_entity_id": null
+    },
+    {
+      "id": "pumpkin_stage_02",
+      "file": "assets/plants/pumpkin/stage_02.png",
+      "atlas_rect": [
+        320,
+        0,
+        320,
+        320
+      ],
+      "root_baseline_y": 286,
+      "existing_entity_id": null
+    },
+    {
+      "id": "pumpkin_stage_03",
+      "file": "assets/plants/pumpkin/stage_03.png",
+      "atlas_rect": [
+        640,
+        0,
+        320,
+        320
+      ],
+      "root_baseline_y": 286,
+      "existing_entity_id": null
+    },
+    {
+      "id": "pumpkin_stage_04",
+      "file": "assets/plants/pumpkin/stage_04.png",
+      "atlas_rect": [
+        960,
+        0,
+        320,
+        320
+      ],
+      "root_baseline_y": 286,
+      "existing_entity_id": null
+    },
+    {
+      "id": "sunflower_stage_01",
+      "file": "assets/plants/sunflower/stage_01.png",
+      "atlas_rect": [
+        0,
+        320,
+        320,
+        320
+      ],
+      "root_baseline_y": 286,
+      "existing_entity_id": null
+    },
+    {
+      "id": "sunflower_stage_02",
+      "file": "assets/plants/sunflower/stage_02.png",
+      "atlas_rect": [
+        320,
+        320,
+        320,
+        320
+      ],
+      "root_baseline_y": 286,
+      "existing_entity_id": null
+    },
+    {
+      "id": "sunflower_stage_03",
+      "file": "assets/plants/sunflower/stage_03.png",
+      "atlas_rect": [
+        640,
+        320,
+        320,
+        320
+      ],
+      "root_baseline_y": 286,
+      "existing_entity_id": null
+    },
+    {
+      "id": "sunflower_stage_04",
+      "file": "assets/plants/sunflower/stage_04.png",
+      "atlas_rect": [
+        960,
+        320,
+        320,
+        320
+      ],
+      "root_baseline_y": 286,
+      "existing_entity_id": null
+    },
+    {
+      "id": "succulent_stage_01",
+      "file": "assets/plants/succulent/stage_01.png",
+      "atlas_rect": [
+        0,
+        640,
+        320,
+        320
+      ],
+      "root_baseline_y": 286,
+      "existing_entity_id": null
+    },
+    {
+      "id": "succulent_stage_02",
+      "file": "assets/plants/succulent/stage_02.png",
+      "atlas_rect": [
+        320,
+        640,
+        320,
+        320
+      ],
+      "root_baseline_y": 286,
+      "existing_entity_id": null
+    },
+    {
+      "id": "succulent_stage_03",
+      "file": "assets/plants/succulent/stage_03.png",
+      "atlas_rect": [
+        640,
+        640,
+        320,
+        320
+      ],
+      "root_baseline_y": 286,
+      "existing_entity_id": null
+    },
+    {
+      "id": "succulent_stage_04",
+      "file": "assets/plants/succulent/stage_04.png",
+      "atlas_rect": [
+        960,
+        640,
+        320,
+        320
+      ],
+      "root_baseline_y": 286,
+      "existing_entity_id": null
+    },
+    {
+      "id": "cactus_stage_01",
+      "file": "assets/plants/cactus/stage_01.png",
+      "atlas_rect": [
+        0,
+        960,
+        320,
+        320
+      ],
+      "root_baseline_y": 286,
+      "existing_entity_id": null
+    },
+    {
+      "id": "cactus_stage_02",
+      "file": "assets/plants/cactus/stage_02.png",
+      "atlas_rect": [
+        320,
+        960,
+        320,
+        320
+      ],
+      "root_baseline_y": 286,
+      "existing_entity_id": null
+    },
+    {
+      "id": "cactus_stage_03",
+      "file": "assets/plants/cactus/stage_03.png",
+      "atlas_rect": [
+        640,
+        960,
+        320,
+        320
+      ],
+      "root_baseline_y": 286,
+      "existing_entity_id": null
+    },
+    {
+      "id": "cactus_stage_04",
+      "file": "assets/plants/cactus/stage_04.png",
+      "atlas_rect": [
+        960,
+        960,
+        320,
+        320
+      ],
+      "root_baseline_y": 286,
+      "existing_entity_id": null
+    },
+    {
+      "id": "pothos_stage_01",
+      "file": "assets/plants/pothos/stage_01.png",
+      "atlas_rect": [
+        0,
+        1280,
+        320,
+        320
+      ],
+      "root_baseline_y": 286,
+      "existing_entity_id": null
+    },
+    {
+      "id": "pothos_stage_02",
+      "file": "assets/plants/pothos/stage_02.png",
+      "atlas_rect": [
+        320,
+        1280,
+        320,
+        320
+      ],
+      "root_baseline_y": 286,
+      "existing_entity_id": null
+    },
+    {
+      "id": "pothos_stage_03",
+      "file": "assets/plants/pothos/stage_03.png",
+      "atlas_rect": [
+        640,
+        1280,
+        320,
+        320
+      ],
+      "root_baseline_y": 286,
+      "existing_entity_id": null
+    },
+    {
+      "id": "pothos_stage_04",
+      "file": "assets/plants/pothos/stage_04.png",
+      "atlas_rect": [
+        960,
+        1280,
+        320,
+        320
+      ],
+      "root_baseline_y": 286,
+      "existing_entity_id": null
+    }
+  ],
+  "angelfish_size": [
+    1199,
+    1312
+  ],
+  "note": "White-background static assets. No alpha cutout or runtime/animation validation claimed."
+}

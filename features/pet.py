@@ -4,13 +4,16 @@ from __future__ import annotations
 import math
 import random
 import time
+from pathlib import Path
 
 import tkinter as tk
 
-from core import farm as farm_core, pet as pet_core, theme, widgets
+from core import farm as farm_core, furniture as furniture_core, pet as pet_core, theme, widgets
 
+PET_INK = "#3E3029"
 TRANSPARENT = "#FE01FE"
 FALLBACK_BG = "#F7F9FD"
+ASSET_DIR = Path(__file__).resolve().parent / "assets"
 
 WIDTH, HEIGHT = 224, 252
 
@@ -32,6 +35,7 @@ class PetWindow(tk.Toplevel):
         self._hearts = []
         self._last_frame = time.time()
         self._context_menu = None
+        self._leo_photos = {}
 
         self.overrideredirect(True)
         self.attributes("-topmost", True)
@@ -145,6 +149,14 @@ class PetWindow(tk.Toplevel):
     def say(self, text: str, ms: int = 4000):
         self._say(text, ms)
 
+    def apply_skin(self, skin_id: str):
+        """预留的皮肤切换入口：改数据后立刻重画，后续换皮肤/贴图都走这里。"""
+        self.store.pet["skin"] = skin_id
+        try:
+            self._draw(time.time(), 0.0)
+        except Exception:
+            pass
+
     # ------------------------------------------------------------ 右键菜单
     def _menu(self, event):
         self.close_menu()
@@ -171,84 +183,107 @@ class PetWindow(tk.Toplevel):
             {"type": "item", "text": "陪它玩", "hint": "心情 +8", "command": self._play},
             {"type": "item", "text": "叫醒它" if sleeping else "哄它睡觉",
              "hint": "" if sleeping else "回精力", "command": self._sleep},
-            {"type": "item", "text": "喂点东西", "arrow": True, "command": self._show_food},
+            {"type": "item", "text": "背包 / 喂食", "arrow": True, "command": self._show_food},
             {"type": "separator"},
             {"type": "item", "text": "打开桌角", "command": self.app.show_all},
             {"type": "item", "text": "藏起来", "command": self.hide},
         ]
 
+    def _later_menu(self, factory):
+        """在点击事件结束后换一个新菜单，避免销毁正在处理点击的控件。"""
+        def apply():
+            if not self.winfo_exists():
+                return
+            old = self._context_menu
+            if old is None or not old.winfo_exists():
+                return
+            x, y = old.winfo_rootx(), old.winfo_rooty()
+            self.close_menu()
+            try:
+                rows = factory()
+            except Exception:
+                rows = [{"type": "item", "text": "关闭", "command": lambda: None}]
+            menu = widgets.ContextMenu(self, width=224)
+            menu.set_rows(rows)
+            menu.show(x, y)
+            self._context_menu = menu
+
+        self.after_idle(apply)
+
     def _show_main(self):
-        if self._context_menu is not None:
-            self._context_menu.set_rows(self._main_rows())
+        self._later_menu(self._main_rows)
         return "keep"
 
     def _show_food(self):
-        if self._context_menu is not None:
-            self._context_menu.set_rows(self._food_rows())
+        self._later_menu(self._food_rows)
         return "keep"
 
     def _food_rows(self):
         pet = self.store.pet
         rows = [
             {"type": "item", "text": "‹ 返回", "command": self._show_main},
-            {"type": "header", "dot": theme.AMBER, "title": "喂点东西",
+            {"type": "header", "dot": theme.AMBER, "title": "背包 · 喂食",
              "meta": f"饱食 {int(pet.get('hunger', 0))}"},
         ]
         inventory = self.store.farm.get("inventory") or {}
-        crops = []
+        food = []
         for crop_id in farm_core.CROP_ORDER:
             count = inventory.get(crop_id, 0)
             if count <= 0:
                 continue
             crop = farm_core.CROPS[crop_id]
-            crops.append({
+            food.append({
                 "type": "item", "text": f"{crop.name} ×{count}",
                 "hint": f"饱食 +{crop.hunger}",
                 "command": lambda c=crop_id: self._feed_crop_keep(c),
             })
-        if crops:
-            rows.extend(crops)
-        else:
-            rows.append({"type": "note", "text": "仓库里还没有作物，去农场收一点。"})
-        rows.append({"type": "separator"})
+        treats = pet.get("treats") or {}
         for treat_id in pet_core.TREAT_ORDER:
+            count = int(treats.get(treat_id, 0))
+            if count <= 0:
+                continue
             treat = pet_core.TREATS[treat_id]
-            rows.append({
-                "type": "item", "text": treat["name"],
-                "hint": f"{treat['price']} 金币",
-                "command": lambda t=treat_id: self._buy_treat_keep(t),
+            food.append({
+                "type": "item", "text": f"{treat['name']} ×{count}",
+                "hint": f"饱食 +{treat.get('hunger', 0)} · 心情 +{treat.get('mood', 0)}",
+                "command": lambda t=treat_id: self._feed_treat_keep(t),
             })
+        if food:
+            rows.extend(food)
+        else:
+            rows.append({"type": "note", "text": "背包空空的，去农场收点作物，或去小卖部买零食。"})
         rows.append({"type": "separator"})
-        rows.append({"type": "item", "text": "去小卖部…", "command": self._open_shop})
+        rows.append({"type": "item", "text": "去小卖部补给…", "command": self._open_shop})
+        rows.append({"type": "item", "text": "关闭", "command": lambda: None})
         return rows
 
     def _feed_crop_keep(self, crop_id):
         self._feed_crop(crop_id)
-        if self._context_menu is not None:
-            self._context_menu.set_rows(self._food_rows())
+        self._later_menu(self._food_rows)
         return "keep"
 
-    def _buy_treat_keep(self, treat_id):
-        self._buy_treat(treat_id)
-        if self._context_menu is not None:
-            self._context_menu.set_rows(self._food_rows())
+    def _feed_treat_keep(self, treat_id):
+        self._feed_treat(treat_id)
+        self._later_menu(self._food_rows)
         return "keep"
 
     def _open_shop(self):
-        self.app.show_shop("treats")
+        self.after_idle(lambda: self.app.show_shop("treats"))
 
     def _feed_crop(self, crop_id):
         ok, msg = pet_core.feed_crop(self.store.farm, self.store.pet, crop_id)
         self._say(msg if not ok else pet_core.speech(self.store.pet, "feed"), 3500)
         if ok:
             self.store.bump("feeds")
+            self.app.remember("first_feed", "第一次喂饱 Leo")
             self.app.mark_dirty(400)
 
-    def _buy_treat(self, treat_id):
-        ok, msg = pet_core.buy_treat(self.store.farm, self.store.pet, treat_id)
+    def _feed_treat(self, treat_id):
+        ok, msg = pet_core.feed_treat(self.store.pet, treat_id)
         self._say(msg if not ok else pet_core.speech(self.store.pet, "feed"), 3500)
         if ok:
             self.store.bump("feeds")
+            self.app.remember("first_feed", "第一次喂饱 Leo")
             self.app.mark_dirty(400)
 
     def _sleep(self):
@@ -297,6 +332,10 @@ class PetWindow(tk.Toplevel):
         # 影子
         canvas.create_oval(68, 236, 156, 248, fill="#E4E8F1", outline="")
 
+        if pet.get("skin") == "leo":
+            self._draw_leo(now, dt, skin, base_y, sleeping, blinking)
+            return
+
         # 尾巴
         sway = math.sin(self._t * 1.7) * 5
         canvas.create_oval(144 + sway, 186 + base_y, 178 + sway, 214 + base_y,
@@ -325,15 +364,15 @@ class PetWindow(tk.Toplevel):
         eye_y = 182 + base_y
         if sleeping:
             canvas.create_arc(80, eye_y - 6, 96, eye_y + 6, start=200, extent=140,
-                              style="arc", outline=theme.TEXT, width=2)
+                              style="arc", outline=PET_INK, width=2)
             canvas.create_arc(128, eye_y - 6, 144, eye_y + 6, start=200, extent=140,
-                              style="arc", outline=theme.TEXT, width=2)
+                              style="arc", outline=PET_INK, width=2)
         elif blinking:
-            canvas.create_line(82, eye_y, 94, eye_y, fill=theme.TEXT, width=2)
-            canvas.create_line(130, eye_y, 142, eye_y, fill=theme.TEXT, width=2)
+            canvas.create_line(82, eye_y, 94, eye_y, fill=PET_INK, width=2)
+            canvas.create_line(130, eye_y, 142, eye_y, fill=PET_INK, width=2)
         else:
-            canvas.create_oval(82, eye_y - 8, 94, eye_y + 6, fill=theme.TEXT, outline="")
-            canvas.create_oval(130, eye_y - 8, 142, eye_y + 6, fill=theme.TEXT, outline="")
+            canvas.create_oval(82, eye_y - 8, 94, eye_y + 6, fill=PET_INK, outline="")
+            canvas.create_oval(130, eye_y - 8, 142, eye_y + 6, fill=PET_INK, outline="")
             canvas.create_oval(84, eye_y - 6, 89, eye_y - 1, fill=theme.WHITE, outline="")
             canvas.create_oval(132, eye_y - 6, 137, eye_y - 1, fill=theme.WHITE, outline="")
 
@@ -345,18 +384,19 @@ class PetWindow(tk.Toplevel):
         mouth_y = eye_y + 14
         if pet_core.mood_key(self.store.pet) in ("sad", "hungry"):
             canvas.create_arc(103, mouth_y + 2, 121, mouth_y + 16, start=20, extent=140,
-                              style="arc", outline=theme.TEXT, width=2)
+                              style="arc", outline=PET_INK, width=2)
         else:
             canvas.create_arc(103, mouth_y - 4, 111, mouth_y + 6, start=200, extent=140,
-                              style="arc", outline=theme.TEXT, width=2)
+                              style="arc", outline=PET_INK, width=2)
             canvas.create_arc(113, mouth_y - 4, 121, mouth_y + 6, start=200, extent=140,
-                              style="arc", outline=theme.TEXT, width=2)
+                              style="arc", outline=PET_INK, width=2)
 
         if sleeping:
             canvas.create_text(160, 130 + base_y, text="z", fill=theme.MUTED, font=theme.f(9, "bold"))
             canvas.create_text(172, 118 + base_y, text="Z", fill=theme.MUTED, font=theme.f(11, "bold"))
 
         # 爱心
+        self._draw_furniture(canvas, base_y)
         for heart in self._hearts:
             heart["life"] -= dt * 0.8
             heart["y"] -= dt * 22
@@ -370,11 +410,76 @@ class PetWindow(tk.Toplevel):
             self._draw_bubble(canvas, self._speech)
         canvas.scale("all", 0, 0, theme.SCALE, theme.SCALE)
 
-    def _draw_bubble(self, canvas, text):
-        x1, y1, x2, y2 = 16, 6, WIDTH - 16, 62
-        theme.rounded_rect(canvas, x1, y1, x2, y2, 12, fill=theme.WHITE,
+    def _leo_photo(self, pose):
+        scale = max(1.0, min(2.0, round(theme.SCALE * 4) / 4))
+        key = int(round(scale * 100))
+        cache_key = (pose, key)
+        photo = self._leo_photos.get(cache_key)
+        if photo is None:
+            path = ASSET_DIR / f"leo_{pose}_{key:03d}.png"
+            if not path.exists():
+                path = ASSET_DIR / f"leo_{pose}_100.png"
+            photo = tk.PhotoImage(file=str(path))
+            self._leo_photos[cache_key] = photo
+        return photo
+
+    def _draw_leo(self, now, dt, skin, base_y, sleeping, blinking):
+        canvas = self.canvas
+        s = theme.SCALE
+        canvas.create_oval(68 * s, 236 * s, 156 * s, 248 * s, fill="#E4E8F1", outline="")
+        self._draw_furniture(canvas, base_y)
+        canvas.scale("all", 0, 0, s, s)
+
+        mood = pet_core.mood_key(self.store.pet)
+        if sleeping:
+            pose = "sleep"
+        elif mood in ("hungry", "sad"):
+            pose = "hungry"
+        elif mood == "happy":
+            pose = "happy"
+        else:
+            pose = "idle"
+        photo = self._leo_photo(pose)
+        bob = math.sin(self._t * 1.5) * 2 * s
+        canvas.create_image(WIDTH * s / 2, HEIGHT * s + bob, anchor="s", image=photo)
+
+        for heart in self._hearts:
+            heart["life"] -= dt * 0.8
+            heart["y"] -= dt * 22
+            if heart["life"] > 0:
+                canvas.create_text(heart["x"] * s, heart["y"] * s, text="♥",
+                                   fill=theme.PINK, font=theme.f(10, "bold"))
+        self._hearts = [h for h in self._hearts if h["life"] > 0]
+        if self._speech and time.time() < self._speech_until:
+            self._draw_bubble(canvas, self._speech, scale=s)
+    def _draw_furniture(self, canvas, base_y):
+        owned = furniture_core.active(self.store.pet)
+        if "coffee" in owned:
+            canvas.create_rectangle(18, 214, 34, 230, fill="#FFFFFF", outline="#B9855B")
+            canvas.create_arc(32, 216, 42, 226, start=270, extent=180, style="arc",
+                              outline="#B9855B", width=2)
+            canvas.create_line(23, 210, 23, 206, fill="#B9855B")
+            canvas.create_line(29, 210, 29, 205, fill="#B9855B")
+        if "lamp" in owned:
+            canvas.create_line(196, 190, 196, 222, fill="#7C6A55", width=2)
+            canvas.create_polygon(184, 190, 208, 190, 202, 172, 190, 172,
+                                  fill="#F5C95A", outline="#C79A2E")
+            canvas.create_oval(188, 220, 204, 226, fill="#7C6A55", outline="")
+        if "keyboard" in owned:
+            canvas.create_rectangle(18, 238, 62, 250, fill="#E8EDF5", outline="#A9B4C6")
+            for x in range(22, 60, 7):
+                canvas.create_line(x, 242, x, 246, fill="#A9B4C6")
+        if "squishy" in owned:
+            canvas.create_oval(190, 228, 214, 248, fill="#F7B6C8", outline="#E58AA5")
+            canvas.create_oval(196, 234, 202, 240, fill="#FFFFFF", outline="")
+
+    def _draw_bubble(self, canvas, text, scale=1.0):
+        x1, y1, x2, y2 = 16 * scale, 6 * scale, (WIDTH - 16) * scale, 62 * scale
+        theme.rounded_rect(canvas, x1, y1, x2, y2, 12 * scale, fill=theme.WHITE,
                            outline=theme.BORDER)
-        canvas.create_polygon(100, y2 - 1, 124, y2 - 1, 112, y2 + 10, fill=theme.WHITE,
+        canvas.create_polygon(100 * scale, y2 - 1, 124 * scale, y2 - 1,
+                              112 * scale, y2 + 10 * scale, fill=theme.WHITE,
                               outline=theme.BORDER)
-        canvas.create_text((x1 + x2) / 2, (y1 + y2) / 2, text=text, fill=theme.TEXT,
-                           font=theme.f(9), width=theme.px(x2 - x1 - 20), justify="center")
+        canvas.create_text((x1 + x2) / 2, (y1 + y2) / 2, text=text, fill=PET_INK,
+                           font=theme.f(9), width=theme.px(x2 - x1 - 20 * scale),
+                           justify="center")

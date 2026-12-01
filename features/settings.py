@@ -23,6 +23,8 @@ class SettingsTab(tk.Frame):
         self._day_buttons = {}
         self._remind_buttons = {}
         self._skin_buttons = {}
+        self._theme_buttons = {}
+        self._font_buttons = {}
         self.scroll = widgets.ScrollFrame(self, bg=theme.BG)
         self.scroll.pack(fill="both", expand=True)
         self.body = tk.Frame(self.scroll.inner, bg=theme.BG)
@@ -134,13 +136,28 @@ class SettingsTab(tk.Frame):
             btn.pack(side="left", padx=2)
             self._remind_buttons[minute] = btn
 
-        sound_row = self._row(body, "提示音", "到点的时候响一声")
-        self.sound_toggle = widgets.ToggleSwitch(sound_row, value=True, command=self._toggle_sound)
-        self.sound_toggle.pack(side="right")
-
     # ------------------------------------------------------------ 界面
     def _build_ui_section(self, parent):
         body = self._section(parent, "界面")
+        row = self._row(body, "外观", "跟随系统 / 浅色 / 深色 / 暖纸，切换后重启生效")
+        theme_box = tk.Frame(row, bg=theme.CARD)
+        theme_box.pack(side="right")
+        for key, label in (("system", "跟随系统"), ("light", "浅色"),
+                           ("dark", "深色"), ("warm", "暖纸")):
+            btn = widgets.FlatButton(theme_box, label, kind="ghost", size=8, padx=7, pady=2,
+                                     command=lambda k=key: self._set_theme(k))
+            btn.pack(side="left", padx=(0, 3))
+            self._theme_buttons[key] = btn
+
+        row = self._row(body, "字体", "楷体 / 文楷 / 小赖 / 雅黑，切换后重启生效")
+        font_box = tk.Frame(row, bg=theme.CARD)
+        font_box.pack(side="right")
+        for key, (label, _families) in theme.FONT_CHOICES.items():
+            btn = widgets.FlatButton(font_box, label, kind="ghost", size=8, padx=6, pady=2,
+                                     command=lambda k=key: self._set_font(k))
+            btn.pack(side="left", padx=(0, 3))
+            self._font_buttons[key] = btn
+
         row = self._row(body, "窗口置顶", "一直待在最前面，不会被工作窗口挡住")
         self.pin_toggle = widgets.ToggleSwitch(row, value=True, command=self._toggle_pin)
         self.pin_toggle.pack(side="right")
@@ -152,6 +169,10 @@ class SettingsTab(tk.Frame):
         row = self._row(body, "显示桌宠", "让团子在桌面上待着")
         self.pet_visible = widgets.ToggleSwitch(row, value=True, command=self._toggle_pet_visible)
         self.pet_visible.pack(side="right")
+
+        row = self._row(body, "防挂机（保活 2.0）", "空闲 2 分钟后每 60 秒轻移 1px，不点击")
+        self.keepalive = widgets.ToggleSwitch(row, value=False, command=self._toggle_keepalive)
+        self.keepalive.pack(side="right")
 
     # ------------------------------------------------------------ 桌宠
     def _build_pet_section(self, parent):
@@ -203,7 +224,7 @@ class SettingsTab(tk.Frame):
             body,
             text=f"桌角 v{config.VERSION} · {config.TAGLINE}\n"
                  "数据只保存在本机，不联网、不上传。\n"
-                 "快捷键：Ctrl+Shift+H 一键隐身；再按一次回来。",
+                 "快捷键：Ctrl+Shift+H 隐藏窗口；再按一次回来。",
             bg=theme.CARD, fg=theme.TEXT_SUB, font=theme.f(9), justify="left", anchor="w",
         ).pack(fill="x")
         self.hotkey_label = tk.Label(body, text="", bg=theme.CARD, fg=theme.MUTED,
@@ -242,8 +263,20 @@ class SettingsTab(tk.Frame):
             btn.configure(bg=theme.ACCENT_SOFT if active else theme.CARD,
                           fg=theme.ACCENT if active else theme.MUTED)
 
-        self.sound_toggle.set(not bool(settings.get("silent")))
-        self.pin_toggle.set(bool(settings.get("always_on_top", True)))
+        self.pin_toggle.set(bool(settings.get("always_on_top", False)))
+        current_theme = settings.get("theme", "system")
+        for key, btn in self._theme_buttons.items():
+            if key == current_theme:
+                btn.configure(fg=theme.ACCENT)
+            else:
+                btn.configure(fg=theme.TEXT_SUB)
+        current_font = settings.get("font", "kaiti")
+        for key, btn in self._font_buttons.items():
+            if key == current_font:
+                btn.configure(fg=theme.ACCENT)
+            else:
+                btn.configure(fg=theme.TEXT_SUB)
+        self.keepalive.set(bool(settings.get("keepalive_v2", False)))
         self.start_compact.set(bool(settings.get("start_compact", True)))
         self.pet_visible.set(self.app.pet_window is not None and self.app.pet_window.visible)
 
@@ -359,15 +392,27 @@ class SettingsTab(tk.Frame):
         self.refresh()
         self.app.refresh_current()
 
-    def _toggle_sound(self, value):
-        self.app.settings["silent"] = not bool(value)
-        self._mark()
-
     def _toggle_pin(self, value):
         self.app.settings["always_on_top"] = bool(value)
         self.app.attributes("-topmost", bool(value))
         self.app._refresh_pin_button()
         self._mark()
+
+    def _toggle_keepalive(self, value):
+        self.app.set_keepalive(bool(value))
+        self._mark()
+
+    def _set_theme(self, name):
+        self.app.settings["theme"] = name
+        self._mark()
+        self.refresh()
+        self.app.toast("主题已保存，下次启动桌角生效", "ok", 3500)
+
+    def _set_font(self, name):
+        self.app.settings["font"] = name
+        self._mark()
+        self.refresh()
+        self.app.toast("字体已保存，下次启动桌角生效", "ok", 3500)
 
     def _toggle_start_compact(self, value):
         self.app.settings["start_compact"] = bool(value)
@@ -404,6 +449,8 @@ class SettingsTab(tk.Frame):
         if skin_id not in pet_core.skins_available(self.store.pet.get("exp", 0)):
             return
         self.store.pet["skin"] = skin_id
+        if self.app.pet_window is not None:
+            self.app.pet_window.apply_skin(skin_id)
         self._mark()
         self.refresh()
 

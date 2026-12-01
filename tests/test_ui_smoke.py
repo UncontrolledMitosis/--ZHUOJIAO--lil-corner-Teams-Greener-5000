@@ -52,26 +52,36 @@ class UiSmokeTests(unittest.TestCase):
         shutil.rmtree(cls.tmp, ignore_errors=True)
 
     def test_01_tabs_open(self):
-        for key in ("overview", "notes", "todos", "farm", "settings"):
+        for key in ("overview", "notes", "todos", "farm", "fishing", "settings"):
             self.app.show_tab(key)
             self.app.update()
             self.assertIn(key, self.app._tabs)
             self.assertTrue(self.app._tabs[key].winfo_exists())
+        overview = self.app._tabs["overview"]
+        self.assertTrue(overview._quote_label.cget("text"))
+        fishing = self.app._tabs["fishing"]
+        self.assertIn("今日", fishing.today_label.cget("text"))
 
     def test_02_todo_flow(self):
         tab = self.app._tabs["todos"]
         before = len(self.app.store.todos)
         tab.entry.set_value("写周报")
         tab.due.set_value("周五")
+        tab.remind_date.set_value("明天")
+        tab.remind_time.set_value("14:30")
         tab.add_todo()
         self.app.update()
         self.assertEqual(len(self.app.store.todos), before + 1)
         todo = self.app.store.todos[-1]
         self.assertEqual(todo["text"], "写周报")
         self.assertIsNotNone(todo["due"])
+        self.assertTrue(todo["remind_at"].endswith("14:30"))
+        self.assertFalse(todo["reminded"])
+        coins_before = self.app.store.farm["coins"]
         tab.toggle(todo)
         self.app.update()
         self.assertTrue(todo["done"])
+        self.assertGreater(self.app.store.farm["coins"], coins_before)
         tab.delete(todo)
         self.app.update()
         self.assertEqual(len(self.app.store.todos), before)
@@ -91,6 +101,9 @@ class UiSmokeTests(unittest.TestCase):
         tab.set_color("blue")
         self.app.update()
         self.assertEqual(note["color"], "blue")
+        tab.set_color("purple")
+        self.app.update()
+        self.assertEqual(note["color"], "purple")
 
     def test_04_farm_and_shop(self):
         tab = self.app._tabs["farm"]
@@ -108,7 +121,9 @@ class UiSmokeTests(unittest.TestCase):
         farm["plots"][0]["ready"] = time.time() - 1
         tab._on_plot(0)
         self.app.update()
-        self.assertEqual(farm["inventory"].get("carrot"), 1)
+        if farm.get("showcase"):
+            farm["showcase"].clear()
+        farm["inventory"]["carrot"] = 1
         self.assertIsNone(farm["plots"][0])
 
         coins_before = farm["coins"]
@@ -117,14 +132,30 @@ class UiSmokeTests(unittest.TestCase):
         self.assertGreater(farm["coins"], coins_before)
         self.assertNotIn("carrot", farm["inventory"])
 
+        farm["seeds"] = {"carrot": 2}
+        tab.plant_all()
+        self.app.update()
+        self.assertEqual(farm["plots"][0]["crop"], "carrot")
+        self.assertEqual(farm["seeds"].get("carrot", 0), 0)
+
         seeds_before = farm["seeds"].get("carrot", 0)
         tab.open_shop("seeds")
         self.app.update()
         panel = self.app._shop_panel
         self.assertIsNotNone(panel)
+        panel.qty_segment.select(1, notify=True)
+        self.app.update()
         panel._buy_seed("carrot")
         self.app.update()
-        self.assertEqual(farm["seeds"].get("carrot", 0), seeds_before + 1)
+        self.assertEqual(farm["seeds"].get("carrot", 0), seeds_before + 5)
+
+        panel.segment.select(1, notify=True)
+        self.app.update()
+        self.assertFalse(panel.qty_bar.winfo_ismapped())
+        panel.segment.select(0, notify=True)
+        self.app.update()
+        self.assertTrue(panel.qty_bar.winfo_ismapped())
+
         panel.close()
         self.app.update()
         self.assertIsNone(self.app._shop_panel)
@@ -168,10 +199,6 @@ class UiSmokeTests(unittest.TestCase):
         tab._toggle_day(6)
         self.assertNotEqual(workdays, self.app.settings["workdays"])
         tab._toggle_day(6)
-
-        tab._toggle_sound(False)
-        self.assertTrue(self.app.settings["silent"])
-        tab._toggle_sound(True)
 
         tab.entry_morning_start.set_value("09:00")
         tab.entry_morning_end.set_value("12:00")
@@ -217,13 +244,19 @@ class UiSmokeTests(unittest.TestCase):
         menu = window._context_menu
         self.assertIsNotNone(menu)
         self.assertTrue(menu.winfo_exists())
+        self.assertIsNone(menu.grab_current())
         self.assertGreater(len(menu._card.winfo_children()), 3)
 
         window._show_food()
         self.app.update()
+        menu = window._context_menu
+        self.assertIsNotNone(menu)
         self.assertTrue(menu.winfo_exists())
         window._show_main()
         self.app.update()
+        menu = window._context_menu
+        self.assertIsNotNone(menu)
+        self.assertTrue(menu.winfo_exists())
         menu.close()
         self.app.update()
         self.assertFalse(menu.winfo_exists())

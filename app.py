@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import os
+import random
 import sys
 import time
 import traceback
@@ -21,23 +22,27 @@ if str(HERE) not in sys.path:
 
 import tkinter as tk
 
-from core import config, countdown, hotkey, pet as pet_core, single, store as store_mod, theme, widgets
+from core import (checkin, config, countdown, empathy,
+                  furniture as furniture_core, hotkey,
+                  keepalive as keepalive_core, pet as pet_core, reminders,
+                  rewards, single, store as store_mod, theme, widgets)
 from features import farm as farm_tab
+from features import fishing as fishing_tab
 from features import notes as notes_tab
 from features import overview as overview_tab
 from features import pet as pet_win
 from features import settings as settings_tab
 from features import shop as shop_ui
+from features import summary as summary_ui
 from features import todos as todos_tab
 
 COMPACT_W, COMPACT_H = 392, 170
-FULL_W, FULL_H = 1000, 664
+FULL_W, FULL_H = 1200, 780
 
 NAV_ITEMS = [
     ("overview", "概览"),
     ("notes", "便笺"),
     ("todos", "待办"),
-    ("farm", "农场"),
     ("settings", "设置"),
 ]
 
@@ -46,6 +51,7 @@ TAB_CLASSES = {
     "notes": notes_tab.NotesTab,
     "todos": todos_tab.TodosTab,
     "farm": farm_tab.FarmTab,
+    "fishing": fishing_tab.FishingTab,
     "settings": settings_tab.SettingsTab,
 }
 
@@ -134,11 +140,27 @@ class App(tk.Tk):
     def __init__(self, guard, shot=None, shot_pet=None, tab=None, mode=None):
         config.enable_dpi_awareness()
         super().__init__()
+        theme.load_bundled_font()
         theme.init(self)
+        self.report_callback_exception = self._on_callback_exception
+        self._set_window_icon()
 
         self.guard = guard
         self.store = store_mod.Store()
+        if config.LEO_EDITION and not self.store.pet.get("leo_seen"):
+            self.store.pet.update({"skin": "leo", "name": "Leo", "leo_seen": True})
+            self.store.mark_dirty()
         self.settings = self.store.settings
+        if not self.store.data.get("ui_v2"):
+            self.settings["font"] = "yahei"
+            self.store.data["ui_v2"] = True
+            self.store.mark_dirty()
+        if not self.store.data.get("ui_v2_light"):
+            self.settings["theme"] = "light"
+            self.store.data["ui_v2_light"] = True
+            self.store.mark_dirty()
+        theme.apply_theme(self.settings.get("theme", "light"))
+        theme.apply_font(self.settings.get("font", "yahei"))
         self.state = countdown.compute(datetime.now(), self.settings)
         self.pet_window = None
         self._session_start = time.time()
@@ -162,25 +184,40 @@ class App(tk.Tk):
         self._last_phase = self.state.phase
         self._flash_until = 0.0
         self._hidden_overlays = []
-        self._maximized = False
-        self._restore_geom = None
-        self._restore_mode = "full"
-        self._restoring = False
-        self._hwnd = None
+        self._summary = None
+        self._rest_day = None
+        self._nap_active = False
+        self._nap_day = None
+        self._nap_was_hidden = False
+        self.signal_color = theme.ACCENT
+        self._breathe_job = None
+        self._breathe_on = False
+        self._breathe_phase = 0
+        self._keepalive_job = None
+        self._tick_job = None
+        self._slow_job = None
+        self._closing = False
 
-        self.title(config.APP_NAME)
+        self.title(config.APP_NAME + (" · Leo" if config.LEO_EDITION else ""))
         self.overrideredirect(True)
         self.configure(bg=theme.BORDER)
-        self.attributes("-topmost", bool(self.settings.get("always_on_top", True)))
+        if self.settings.get("always_on_top", False):
+            self.attributes("-topmost", True)
 
         self._build_shell()
         self._build_header()
         self._build_status()
         self._build_holder()
 
-        self.hotkey = hotkey.HotkeyManager("ctrl+shift+h")
+        self.hotkey = hotkey.HotkeyManager("ctrl+shift+h", hotkey_id=1)
+        self.quit_hotkey = hotkey.HotkeyManager("ctrl+shift+q", hotkey_id=2)
         self.bind("<Control-Shift-H>", lambda _e: self.toggle_hide())
         self.bind("<Control-Shift-h>", lambda _e: self.toggle_hide())
+        self.bind("<Control-Shift-Q>", lambda _e: self.force_close())
+        self.bind("<Control-Shift-q>", lambda _e: self.force_close())
+        self.bind("<Map>", lambda _e: self.after(60, self._repaint))
+        if self.settings.get("keepalive_v2"):
+            self.set_keepalive(True, persist=False, quiet=True)
 
         initial_mode = mode
         if not initial_mode:
@@ -195,7 +232,6 @@ class App(tk.Tk):
             self.show_tab(self.store.ui.get("tab") or "overview")
 
         self.protocol("WM_DELETE_WINDOW", self.on_close)
-        self._setup_taskbar()
         self.after(400, self._after_start)
         self.after(200, self._tick)
         self.after(1500, self._slow_tick)
@@ -236,16 +272,13 @@ class App(tk.Tk):
 
         self.btn_close = HeaderButton(right, "×", self.on_close, width=2)
         self.btn_close.pack(side="right", pady=11)
-        self.btn_hide = HeaderButton(right, "隐身", self.toggle_hide, width=3)
+        self.btn_hide = HeaderButton(right, "隐藏", self.toggle_hide, width=3)
         self.btn_hide.pack(side="right", pady=11, padx=(2, 0))
+        widgets.Tooltip(self.btn_hide, "隐藏窗口和桌宠，按 Ctrl+Shift+H 回来")
+        self.btn_blindbox = HeaderButton(right, "盲盒", self.open_blindbox, width=3)
+        self.btn_blindbox.set_active(True)
         self.btn_pin = HeaderButton(right, "置顶", self.toggle_pin, width=3)
         self.btn_pin.pack(side="right", pady=11, padx=(2, 0))
-        self.btn_max = HeaderButton(right, "□", self.toggle_maximize, width=2, size=12)
-        self.btn_max.pack(side="right", pady=11, padx=(2, 0))
-        self.btn_min = HeaderButton(right, "—", self.minimize_window, width=2, size=12)
-        self.btn_min.pack(side="right", pady=11, padx=(2, 0))
-        widgets.Tooltip(self.btn_min, "最小化到任务栏")
-        widgets.Tooltip(self.btn_max, "最大化 / 还原")
         self.btn_mode = HeaderButton(right, "收起", self.toggle_mode, width=3)
         self.btn_mode.pack(side="right", pady=11, padx=(2, 0))
 
@@ -259,6 +292,7 @@ class App(tk.Tk):
             widget.bind("<ButtonRelease-1>", self._drag_end)
 
         tk.Frame(self.shell, bg=theme.BORDER_SOFT, height=1).pack(fill="x")
+        self.header_sep = self.shell.winfo_children()[-1]
 
         self._refresh_pin_button()
 
@@ -276,7 +310,7 @@ class App(tk.Tk):
         self.status_left.pack(side="left", padx=14)
 
         self.status_right = tk.Label(
-            self.status, text="Ctrl+Shift+H 隐身 · 数据", bg=theme.CARD, fg=theme.MUTED,
+            self.status, text="Ctrl+Shift+H 隐藏 · 数据", bg=theme.CARD, fg=theme.MUTED,
             font=theme.f(8), anchor="e", cursor="hand2",
         )
         self.status_right.pack(side="right", padx=14)
@@ -292,14 +326,40 @@ class App(tk.Tk):
     def _build_full(self):
         self.full = tk.Frame(self.holder, bg=theme.BG)
 
-        self.sidebar = tk.Frame(self.full, bg=theme.CARD, width=theme.px(152))
+        self.full_top = tk.Frame(self.full, bg=theme.BG, height=theme.px(38))
+        self.full_top.pack(fill="x")
+        self.full_top.pack_propagate(False)
+        actions = tk.Frame(self.full_top, bg=theme.BG)
+        actions.pack(side="right", padx=(0, 24))
+        for text, command in (("置顶", self.toggle_pin), ("隐藏", self.toggle_hide),
+                              ("更多", lambda: self.show_tab("settings")), ("×", self.on_close)):
+            label = tk.Label(actions, text=text, bg=theme.BG, fg=theme.TEXT_SUB,
+                             font=theme.f(9), cursor="hand2")
+            label.pack(side="left", padx=(0, 18))
+            label.bind("<Button-1>", lambda _e, c=command: c())
+        for widget in (self.full_top, actions):
+            widget.bind("<Button-1>", self._drag_start)
+            widget.bind("<B1-Motion>", self._drag_move)
+            widget.bind("<ButtonRelease-1>", self._drag_end)
+
+        self.sidebar = tk.Frame(self.full, bg=theme.CARD, width=theme.px(190))
         self.sidebar.pack(side="left", fill="y")
         self.sidebar.pack_propagate(False)
 
         brand = tk.Frame(self.sidebar, bg=theme.CARD)
-        brand.pack(fill="x", pady=(14, 6), padx=(18, 0))
-        tk.Label(brand, text="今天也慢慢来", bg=theme.CARD, fg=theme.MUTED,
-                 font=theme.f(8)).pack(anchor="w")
+        brand.pack(fill="x", pady=(10, 12), padx=(22, 12))
+        try:
+            self._sidebar_icon = tk.PhotoImage(file=str(config.app_root() / "assets" / "icon.png"))
+            self._sidebar_icon = self._sidebar_icon.subsample(27, 27)
+            tk.Label(brand, image=self._sidebar_icon, bg=theme.CARD).pack(side="left", padx=(0, 10))
+        except Exception:
+            pass
+        brand_text = tk.Frame(brand, bg=theme.CARD)
+        brand_text.pack(side="left", fill="x")
+        tk.Label(brand_text, text="桌角", bg=theme.CARD, fg=theme.TEXT,
+                 font=("楷体", -theme.px(30))).pack(anchor="w")
+        tk.Label(brand_text, text="今天也慢慢来", bg=theme.CARD, fg=theme.MUTED,
+                 font=theme.f(8)).pack(anchor="w", pady=(2, 0))
 
         for key, label in NAV_ITEMS:
             item = NavItem(self.sidebar, label, lambda k=key: self.show_tab(k))
@@ -367,48 +427,39 @@ class App(tk.Tk):
     # ------------------------------------------------------------ 模式切换
     def set_mode(self, mode: str, persist: bool = True):
         mode = "full" if mode == "full" else "compact"
-        if self._maximized:
-            self._maximized = False
-            self._restore_geom = None
-            self.btn_max.configure(text="□")
-            self.btn_max.set_active(False)
         if self._mode != mode:
             self._save_pos()
         self._mode = mode
 
         if mode == "compact":
             self.full.pack_forget()
+            self.header.pack(fill="x", before=self.holder)
+            self.header_sep.pack(fill="x", before=self.holder)
             self.compact.pack(fill="both", expand=True)
             self.status.pack_forget()
             self.btn_mode.configure(text="展开")
             self.btn_mode._command = self.toggle_mode
             self.mini.pack_forget()
             self.tagline.pack_forget()
-            self._show_window_buttons(False)
             self.geometry(self._geometry_for("compact"))
         else:
+            self.header.pack_forget()
+            self.header_sep.pack_forget()
+            self.status.pack_forget()
             self.compact.pack_forget()
             self.full.pack(fill="both", expand=True)
-            self.status.pack(fill="x", side="bottom", before=self.holder)
             self.btn_mode.configure(text="收起")
             self.mini.pack(side="right", padx=(0, 12), pady=11)
             self.tagline.pack(side="left", pady=(2, 0))
-            self._show_window_buttons(True)
             self.geometry(self._geometry_for("full"))
             if self._current_tab is None:
                 self.show_tab(self.store.ui.get("tab") or "overview")
 
-        self.attributes("-topmost", bool(self.settings.get("always_on_top", True)))
+        self.attributes("-topmost", bool(self.settings.get("always_on_top", False)))
         self.store.ui["mode"] = mode
         if persist:
             self.mark_dirty()
-
-    def _show_window_buttons(self, show: bool):
-        self.btn_max.pack_forget()
-        self.btn_min.pack_forget()
-        if show:
-            self.btn_max.pack(side="right", pady=11, padx=(2, 0), before=self.btn_mode)
-            self.btn_min.pack(side="right", pady=11, padx=(2, 0), before=self.btn_mode)
+        self.after(30, self._repaint)
 
     def _geometry_for(self, mode: str) -> str:
         sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
@@ -432,7 +483,7 @@ class App(tk.Tk):
         return f"{width}x{height}+{x}+{y}"
 
     def _save_pos(self):
-        if not self.winfo_exists() or self._maximized or self._restoring:
+        if not self.winfo_exists():
             return
         if self._mode == "compact":
             self.store.ui["compact_pos"] = {"x": self.winfo_x(), "y": self.winfo_y()}
@@ -449,8 +500,6 @@ class App(tk.Tk):
 
     # ------------------------------------------------------------ 拖动窗口
     def _drag_start(self, event):
-        if self._maximized:
-            return
         self._drag_origin = (event.x_root - self.winfo_x(), event.y_root - self.winfo_y())
         self._dragged = False
 
@@ -475,6 +524,12 @@ class App(tk.Tk):
         if self._mode != "full":
             self.set_mode("full")
         self.close_shop()
+        old_tab = self._tabs.get(self._current_tab)
+        if old_tab is not None and old_tab is not self._tabs.get(key) and hasattr(old_tab, "on_hide"):
+            try:
+                old_tab.on_hide()
+            except Exception:
+                self._log_exception()
         if key not in self._tabs:
             tab = TAB_CLASSES[key](self.content, self)
             tab.grid(row=0, column=0, sticky="nsew")
@@ -525,10 +580,31 @@ class App(tk.Tk):
             tab.on_show()
 
     # ------------------------------------------------------------ 定时器
+    def _set_window_icon(self):
+        path = config.app_root() / "assets" / "icon.ico"
+        if not path.exists():
+            return
+        try:
+            self.iconbitmap(str(path))
+        except Exception:
+            pass
+
     def _after_start(self):
         self._update_badges()
+        if getattr(self.store, "notice", ""):
+            self.toast(self.store.notice, "warn", 9000)
+        try:
+            result = checkin.claim(self.store.farm)
+            if result:
+                coins, streak = result
+                self.toast(f"连续打开 {streak} 天，金币 +{coins}", "ok", 5000)
+                self.store.mark_dirty(400)
+        except Exception:
+            pass
         if self.settings.get("pet_visible", True) and not self.store.pet.get("hidden"):
             self.show_pet()
+        if self.state.phase == "morning":
+            self.pet_say(empathy.morning_line(), 5000)
         self.guard.heartbeat()
         if not self.hotkey.ok:
             self.after(900, self._report_hotkey)
@@ -548,25 +624,32 @@ class App(tk.Tk):
             self.state = state
             self._paint_clock(state)
             self._maybe_remind(state, now)
+            self._micro_rest(state, now)
+            self._check_todo_reminders(now)
+            self._update_nap(state, now)
+            self._check_blindbox(state, now)
             if self._last_phase in ("morning", "lunch", "midday", "afternoon") and state.phase == "after":
                 self.toast("下班啦，今天辛苦了", "ok", 9000)
-                self.beep()
                 if self._mode == "compact":
                     self._flash_compact("下班啦，收拾一下走吧")
                 if self.pet_window is not None and self.pet_window.visible:
                     self.pet_window.say("下班啦！", 6000)
             self._last_phase = state.phase
+            if self.quit_hotkey.poll():
+                self.force_close()
+                return
             if self.hotkey.poll():
                 self.toggle_hide()
         except Exception:
             self._log_exception()
-        self.after(500, self._tick)
+        self._tick_job = self.after(500, self._tick)
 
     def _slow_tick(self):
         if self._destroyed:
             return
         try:
             self._decay_pet()
+            self._furniture_tick()
             self.guard.heartbeat()
             if self.guard.show_requested():
                 self.show_all()
@@ -580,7 +663,7 @@ class App(tk.Tk):
                 tab.soft_tick()
         except Exception:
             self._log_exception()
-        self.after(4000, self._slow_tick)
+        self._slow_job = self.after(4000, self._slow_tick)
 
     def _decay_pet(self):
         if time.time() - self._last_pet_tick < 12:
@@ -589,8 +672,52 @@ class App(tk.Tk):
         pet_core.decay(self.store.pet)
         self.store.mark_dirty()
 
+    # ------------------------------------------------------------ 防挂机 2.0
+    def set_keepalive(self, enabled, persist=True, quiet=False):
+        self.settings["keepalive_v2"] = bool(enabled)
+        if self._keepalive_job is not None:
+            try:
+                self.after_cancel(self._keepalive_job)
+            except Exception:
+                pass
+            self._keepalive_job = None
+        if enabled:
+            self._keepalive_job = self.after(60000, self._keepalive_tick)
+        if persist:
+            self.mark_dirty(400)
+        if not quiet:
+            self.toast("保活已开启：仅在电脑空闲时轻移鼠标，不点击" if enabled else "保活已关闭",
+                       "ok" if enabled else "info", 3000)
+
+    def _keepalive_tick(self):
+        self._keepalive_job = None
+        if self._destroyed or not self.settings.get("keepalive_v2"):
+            return
+        try:
+            if keepalive_core.idle_seconds() >= keepalive_core.IDLE_THRESHOLD:
+                keepalive_core.nudge_mouse()
+        except Exception:
+            pass
+        if not self._destroyed and self.settings.get("keepalive_v2"):
+            self._keepalive_job = self.after(60000, self._keepalive_tick)
+
+    def _furniture_tick(self):
+        pet = self.store.pet
+        if not furniture_core.active(pet):
+            return
+        now = time.time()
+        if now - float(pet.get("last_furniture") or 0) < 600:
+            return
+        pet["last_furniture"] = now
+        if random.random() < 0.55:
+            line = furniture_core.random_line(pet)
+            if line:
+                self.pet_say(line, 6000)
+        self.mark_dirty(300)
+
     def _paint_clock(self, state):
-        color = state.accent
+        color = self._signal_for(state)
+        self.signal_color = color
         self.c_title.configure(text=state.title)
         self.c_clock.configure(text=state.clock, fg=color)
         self.c_bar.set(state.progress, color)
@@ -598,9 +725,109 @@ class App(tk.Tk):
             self.c_sub.configure(text=state.sub, fg=theme.MUTED)
         self.c_date.configure(text=countdown.day_label(date.today()))
         self.mini.configure(text=f"{state.title} {state.clock}", fg=color)
+        self._update_breathe(color == "#7ED321")
         tab = self._tabs.get("overview")
         if tab is not None and self._current_tab == "overview":
             tab.tick(state)
+
+    def _signal_for(self, state):
+        if state.phase == "after":
+            return "#D0021B"
+        if state.phase in ("morning", "lunch", "midday", "afternoon"):
+            if state.day_remaining <= 600:
+                return "#7ED321"
+            if state.day_remaining <= 3600:
+                return "#F5A623"
+        return "#4A90E2"
+
+    def _update_breathe(self, active):
+        if active and self._breathe_job is None:
+            self._breathe_on = True
+            self._breathe_phase = 0
+            self._breathe()
+        elif not active and self._breathe_job is not None:
+            try:
+                self.after_cancel(self._breathe_job)
+            except Exception:
+                pass
+            self._breathe_job = None
+            self._breathe_on = False
+
+    def _breathe(self):
+        if self._destroyed or not self._breathe_on:
+            self._breathe_job = None
+            return
+        color = theme.lighten("#7ED321", 0.18 if self._breathe_phase else 0.0)
+        try:
+            self.c_clock.configure(fg=color)
+        except Exception:
+            pass
+        self._breathe_phase ^= 1
+        self._breathe_job = self.after(650, self._breathe)
+
+    def _update_nap(self, state, now):
+        lunch = state.phase == "lunch"
+        ending = lunch and state.remaining <= 300
+        if lunch and not ending and not self._nap_active:
+            day = now.date().isoformat()
+            if self._nap_day == day:
+                return
+            self._nap_day = day
+            self._nap_active = True
+            self._nap_was_hidden = self._hidden
+            if not self._hidden:
+                self.withdraw()
+            self.show_pet()
+            self.store.pet["sleeping"] = True
+            self.mark_dirty(300)
+            self.pet_say("午休啦，你在陪团子睡觉，请勿敲击键盘。", 12000)
+        elif self._nap_active and (not lunch or ending):
+            self._nap_active = False
+            self.store.pet["sleeping"] = False
+            if not self._nap_was_hidden:
+                try:
+                    self.deiconify()
+                    self.lift()
+                except Exception:
+                    pass
+                self.after(50, self._repaint)
+            self.mark_dirty(300)
+            self.pet_say("午休快结束啦，准备一下下午的工作吧。", 8000)
+
+    def _check_blindbox(self, state, now):
+        if state.phase != "after":
+            return
+        end = datetime.combine(now.date(), countdown.settings_times(self.settings)["afternoon_end"])
+        if (now - end).total_seconds() < 1800:
+            return
+        day = now.date().isoformat()
+        farm = self.store.farm
+        if farm.get("blindbox_day") != day:
+            farm["blindbox_day"] = day
+            farm["blindbox_opened"] = False
+            self.mark_dirty(400)
+            self.pet_say("这么晚还在加班，团子给你准备了一个盲盒~", 12000)
+        if not farm.get("blindbox_opened"):
+            self._show_blindbox()
+
+    def _show_blindbox(self):
+        if self.btn_blindbox.winfo_manager():
+            return
+        self.btn_blindbox.pack(side="right", pady=11, padx=(2, 0), before=self.btn_hide)
+        self.btn_blindbox.set_active(True)
+
+    def open_blindbox(self):
+        farm = self.store.farm
+        if farm.get("blindbox_day") != date.today().isoformat() or farm.get("blindbox_opened"):
+            self.btn_blindbox.pack_forget()
+            return
+        msg = rewards.open_overtime_box(self.store)
+        farm["blindbox_opened"] = True
+        self.btn_blindbox.pack_forget()
+        self.mark_dirty(300)
+        self.toast(msg, "ok", 6000)
+        self.pet_say("嘿嘿，喜欢吗？", 4000)
+        self.refresh_current()
 
     def _maybe_remind(self, state, now):
         if state.phase in ("rest", "before", "after"):
@@ -614,14 +841,52 @@ class App(tk.Tk):
         fired.add(minute)
         self._remind(minute)
 
+    def _micro_rest(self, state, now):
+        if state.phase != "afternoon" or now.hour != 15:
+            return
+        day = now.date().isoformat()
+        if self._rest_day == day:
+            return
+        self._rest_day = day
+        self.pet_say(empathy.micro_rest_line(), 9000)
+        self.toast("一分钟微休息：伸个懒腰就好", "info", 6000)
+
     def _remind(self, minute: int):
         text = f"还有 {minute} 分钟下班"
         self.toast(text + "，收个尾吧", "warn", 7000)
         if self._mode == "compact":
             self._flash_compact(f"还有 {minute} 分钟下班", 10)
-        self.beep()
         if self.pet_window is not None and self.pet_window.visible:
             self.pet_window.say(f"还有 {minute} 分钟就下班啦！", 6000)
+
+    def _check_todo_reminders(self, now):
+        """到点的待办：不响铃，让团子说一句；团子藏着时退回状态栏。"""
+        due = reminders.due_todos(self.store.todos, now)
+        if not due:
+            return
+        if self._hidden:
+            self.show_all()
+        for todo in due:
+            todo["reminded"] = True
+            todo["reminded_at"] = time.time()
+        self.mark_dirty(600)
+        labels = [str(todo.get("text", ""))[:18] for todo in due]
+        if len(labels) == 1:
+            msg = f"待办提醒：{labels[0]}"
+        else:
+            msg = f"待办提醒：{labels[0]} 等 {len(labels)} 项"
+        if len(due) == 1 and reminders.is_late(due[0].get("remind_at"), now):
+            msg += "（补提醒）"
+        self.toast(msg, "warn", 9000)
+        self.pet_say(msg, 9000)
+        if self._mode == "compact":
+            self._flash_compact(msg, 12)
+        tab = self._tabs.get("todos")
+        if tab is not None and self._current_tab == "todos":
+            try:
+                tab.refresh()
+            except Exception:
+                pass
 
     def _flash_compact(self, text: str, seconds: float = 8):
         self._flash_until = time.time() + seconds
@@ -660,16 +925,6 @@ class App(tk.Tk):
         if time.time() > self._toast_until:
             self._restore_status()
 
-    def beep(self):
-        if self.settings.get("silent"):
-            return
-        try:
-            import winsound
-
-            winsound.MessageBeep(winsound.MB_ICONASTERISK)
-        except Exception:
-            pass
-
     def open_data_folder(self):
         try:
             os.startfile(str(config.data_dir()))
@@ -704,6 +959,23 @@ class App(tk.Tk):
         if self.pet_window is not None and self.pet_window.visible:
             self.pet_window.say(text, ms)
 
+    def remember(self, key: str, text: str):
+        if pet_core.remember(self.store.pet, key, text):
+            self.mark_dirty(400)
+
+    def show_summary(self):
+        if self._summary is not None and self._summary.winfo_exists():
+            self._summary.lift()
+            self._summary.focus_force()
+            return
+        self._summary = summary_ui.SummaryDialog(self)
+
+    def finish_day(self):
+        self._summary = None
+        self.set_mode("compact")
+        self.pet_say("明天见，Leo 会在这里等你。", 8000)
+        self.toast("今天辛苦了，收工吧", "ok", 6000)
+
     def _refresh_pet_button(self):
         if hasattr(self, "pet_toggle"):
             visible = self.pet_window is not None and self.pet_window.visible
@@ -711,7 +983,7 @@ class App(tk.Tk):
 
     # ------------------------------------------------------------ 置顶 / 隐身
     def toggle_pin(self):
-        value = not bool(self.settings.get("always_on_top", True))
+        value = not bool(self.settings.get("always_on_top", False))
         self.settings["always_on_top"] = value
         self.attributes("-topmost", value)
         self._refresh_pin_button()
@@ -720,87 +992,16 @@ class App(tk.Tk):
 
     def _refresh_pin_button(self):
         if hasattr(self, "btn_pin"):
-            self.btn_pin.set_active(bool(self.settings.get("always_on_top", True)))
+            self.btn_pin.set_active(bool(self.settings.get("always_on_top", False)))
 
-    # ------------------------------------------------------------ 最小化 / 最大化
-    def _setup_taskbar(self):
-        """让无边框窗口在任务栏里有一个按钮，最小化之后能点回来。"""
-        if os.name != "nt":
+    # ------------------------------------------------------------ 重绘
+    def _repaint(self):
+        if self._destroyed:
             return
         try:
-            import ctypes
-
-            hwnd = int(self.wm_frame(), 16)
-            style = ctypes.windll.user32.GetWindowLongW(hwnd, -20)      # GWL_EXSTYLE
-            style = (style | 0x00040000) & ~0x00000080                  # APPWINDOW, 去掉 TOOLWINDOW
-            ctypes.windll.user32.SetWindowLongW(hwnd, -20, style)
-            self._hwnd = hwnd
+            self.update_idletasks()
         except Exception:
-            self._hwnd = None
-
-    def minimize_window(self):
-        if os.name == "nt" and self._hwnd:
-            try:
-                import ctypes
-
-                ctypes.windll.user32.ShowWindow(self._hwnd, 6)          # SW_MINIMIZE
-                return
-            except Exception:
-                pass
-        # 兜底：没有任务栏按钮的系统上，收成小标签，至少不会丢
-        self.set_mode("compact")
-
-    def toggle_maximize(self):
-        if self._maximized:
-            self.restore_window()
-        else:
-            self.maximize_window()
-
-    def maximize_window(self):
-        if self._maximized:
-            return
-        self._restore_geom = self.geometry()
-        self._restore_mode = self._mode
-        if self._mode != "full":
-            self.set_mode("full", persist=False)
-        x, y, width, height = self._work_area()
-        self._maximized = True
-        self.geometry(f"{width}x{height}+{x}+{y}")
-        self.btn_max.configure(text="▣")
-        self.btn_max.set_active(True)
-
-    def restore_window(self):
-        if not self._maximized:
-            return
-        self._maximized = False
-        self.btn_max.configure(text="□")
-        self.btn_max.set_active(False)
-        geom = self._restore_geom
-        mode = self._restore_mode or "full"
-        self._restore_geom = None
-        self._restore_mode = "full"
-        self._restoring = True
-        try:
-            self.set_mode(mode, persist=False)
-            if geom:
-                self.geometry(geom)
-        finally:
-            self._restoring = False
-
-    def _work_area(self):
-        if os.name == "nt":
-            try:
-                import ctypes
-                from ctypes import wintypes
-
-                rect = wintypes.RECT()
-                if ctypes.windll.user32.SystemParametersInfoW(
-                    0x0030, 0, ctypes.byref(rect), 0
-                ):  # SPI_GETWORKAREA
-                    return rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top
-            except Exception:
-                pass
-        return 0, 0, self.winfo_screenwidth(), self.winfo_screenheight()
+            pass
 
     def hide_all(self):
         if self._hidden:
@@ -822,6 +1023,12 @@ class App(tk.Tk):
         if self.pet_window is not None:
             self.pet_window.close_menu()
             self.pet_window.boss_hide()
+        tab = self._tabs.get(self._current_tab)
+        if tab is not None and hasattr(tab, "on_hide"):
+            try:
+                tab.on_hide()
+            except Exception:
+                pass
         self.withdraw()
 
     def show_all(self):
@@ -829,11 +1036,12 @@ class App(tk.Tk):
         self._hidden = False
         try:
             self.deiconify()
-            self.attributes("-topmost", bool(self.settings.get("always_on_top", True)))
+            self.attributes("-topmost", bool(self.settings.get("always_on_top", False)))
             self.lift()
             self.focus_force()
         except Exception:
             pass
+        self.after(50, self._repaint)
         for child in self._hidden_overlays:
             try:
                 if child.winfo_exists():
@@ -846,6 +1054,12 @@ class App(tk.Tk):
             self.pet_window.boss_show()
         self._pet_was_visible = False
         if was_hidden:
+            tab = self._tabs.get(self._current_tab)
+            if tab is not None and hasattr(tab, "on_show"):
+                try:
+                    tab.on_show()
+                except Exception:
+                    pass
             self.toast("我回来了", "ok", 2500)
 
     def toggle_hide(self):
@@ -853,6 +1067,20 @@ class App(tk.Tk):
             self.show_all()
         else:
             self.hide_all()
+
+    # ------------------------------------------------------------ 待办完成奖励
+    def set_todo_done(self, todo, done=True):
+        if bool(todo.get("done")) == bool(done):
+            return ""
+        todo["done"] = bool(done)
+        todo["done_at"] = time.time() if done else None
+        msg = ""
+        if done and not todo.get("rewarded"):
+            _reward, msg = rewards.apply_todo_reward(self.store, todo)
+            todo["rewarded"] = True
+        self.mark_dirty(400)
+        self._update_badges()
+        return msg
 
     # ------------------------------------------------------------ 徽标
     def _update_badges(self):
@@ -869,7 +1097,36 @@ class App(tk.Tk):
         return f"{minutes // 60} 小时 {minutes % 60} 分"
 
     # ------------------------------------------------------------ 收尾
+    def force_close(self):
+        """紧急退出：释放可能卡住输入焦点的菜单/对话框，再正常保存退出。"""
+        try:
+            self.grab_release()
+        except Exception:
+            pass
+        for child in list(self.winfo_children()):
+            if isinstance(child, tk.Toplevel):
+                try:
+                    child.grab_release()
+                except Exception:
+                    pass
+                try:
+                    child.destroy()
+                except Exception:
+                    pass
+        self.on_close()
+
     def on_close(self):
+        if self._closing:
+            return
+        self._closing = True
+        self._breathe_on = False
+        for job in (self._breathe_job, self._keepalive_job, self._tick_job, self._slow_job):
+            if job is not None:
+                try:
+                    self.after_cancel(job)
+                except Exception:
+                    pass
+        self._breathe_job = self._keepalive_job = self._tick_job = self._slow_job = None
         for tab in self._tabs.values():
             if hasattr(tab, "flush"):
                 try:
@@ -894,6 +1151,10 @@ class App(tk.Tk):
         except Exception:
             pass
         try:
+            self.quit_hotkey.stop()
+        except Exception:
+            pass
+        try:
             self.guard.release()
         except Exception:
             pass
@@ -904,12 +1165,23 @@ class App(tk.Tk):
             pass
 
     # ------------------------------------------------------------ 异常与截图
-    def _log_exception(self):
+    def _append_error(self, text):
         try:
             log = config.data_dir() / "error.log"
             with open(log, "a", encoding="utf-8") as handle:
                 handle.write(f"\n[{time.strftime('%Y-%m-%d %H:%M:%S')}]\n")
-                handle.write(traceback.format_exc())
+                handle.write(text)
+        except Exception:
+            pass
+
+    def _log_exception(self):
+        self._append_error(traceback.format_exc())
+
+    def _on_callback_exception(self, exc, value, tb):
+        """Tk 回调异常统一记日志，避免异常直接冒到主循环导致闪退。"""
+        self._append_error("".join(traceback.format_exception(exc, value, tb)))
+        try:
+            self.toast("程序遇到一个小异常，已记录到 error.log", "warn", 6000)
         except Exception:
             pass
 

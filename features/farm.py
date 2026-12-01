@@ -5,7 +5,7 @@ import time
 
 import tkinter as tk
 
-from core import countdown, farm as farm_core, pet as pet_core, theme, widgets
+from core import countdown, farm as farm_core, mutations, pet as pet_core, theme, widgets
 
 
 class FarmTab(tk.Frame):
@@ -14,6 +14,8 @@ class FarmTab(tk.Frame):
         self.app = app
         self.store = app.store
         self._plots = []
+        self._selected_mutation = None
+        self._seed_menu_obj = None
         self._build()
         self.refresh()
         self.after(1000, self._tick)
@@ -51,6 +53,14 @@ class FarmTab(tk.Frame):
         self.harvest_btn = widgets.FlatButton(buttons, "一键收获", kind="primary", size=9,
                                               padx=12, pady=5, command=self.harvest_all)
         self.harvest_btn.pack(side="left")
+        self.plant_btn = widgets.FlatButton(buttons, "一键种地", kind="soft", size=9,
+                                            padx=12, pady=5, command=self.plant_all)
+        self.plant_btn.pack(side="left", padx=(8, 0))
+        widgets.Tooltip(self.plant_btn, "按仓库里的种子自动种满空地，优先种贵的")
+        self.water_btn = widgets.FlatButton(buttons, "一键浇水", kind="soft", size=9,
+                                            padx=12, pady=5, command=self.water_all)
+        self.water_btn.pack(side="left", padx=(8, 0))
+        widgets.Tooltip(self.water_btn, "给所有生长中的作物浇水，成熟快 20%")
         widgets.FlatButton(buttons, "小卖部", kind="soft", size=9, padx=12, pady=5,
                            command=lambda: self.open_shop("seeds")).pack(side="left", padx=(8, 0))
         self.plot_btn = widgets.FlatButton(buttons, "开垦新地", kind="ghost", size=9,
@@ -104,6 +114,13 @@ class FarmTab(tk.Frame):
         self.ready_label.configure(text=f"{ready} 份可以收了" if ready else "暂时没有可收的")
         self.growing_label.configure(text=f"{growing} 块地正在长 · 共 {len(farm['plots'])} 块")
         self.harvest_btn.set_enabled(ready > 0)
+        seeds = farm.get("seeds") or {}
+        plantable = any(
+            seeds.get(cid, 0) > 0 and level >= farm_core.CROPS[cid].unlock
+            for cid in farm_core.PLANTABLE_ORDER
+        )
+        self.plant_btn.set_enabled(plantable and farm_core.empty_count(farm) > 0)
+        self.water_btn.set_enabled(farm_core.waterable_count(farm, now) > 0)
         cost = farm_core.plot_cost(farm)
         if cost is None:
             self.plot_btn.set_text("地已开满")
@@ -142,18 +159,22 @@ class FarmTab(tk.Frame):
         status = farm_core.plot_status(farm, index, time.time())
         cx = 59
 
-        theme.rounded_rect(canvas, 4, 4, 114, 112, 8, fill=theme.CARD_SOFT,
-                           outline=theme.BORDER_SOFT)
-        soil_top, soil_bottom = 82, 102
-        canvas.create_rectangle(8, soil_top, 110, soil_bottom, fill="#C69A6E", outline="")
-        canvas.create_rectangle(8, soil_top, 110, soil_top + 5, fill="#8FBF6A", outline="")
-        for offset in (0, 16, 32, 48, 64):
-            canvas.create_line(14 + offset, soil_top + 12, 24 + offset, soil_top + 12,
-                               fill="#B0855C")
+        # 木框 + 松软的土地
+        theme.rounded_rect(canvas, 3, 3, 115, 113, 10, fill="#FBF5E6", outline="#E3D2B2")
+        theme.rounded_rect(canvas, 8, 58, 110, 110, 8, fill="#8A5A36", outline="#6B4327")
+        theme.rounded_rect(canvas, 8, 58, 110, 71, 8, fill="#A97147", outline="")
+        canvas.create_rectangle(8, 69, 110, 71, fill="#7FAE5A", outline="")
+        for y in (84, 96):
+            canvas.create_line(14, y, 104, y, fill="#6F472B", width=2)
+        for x, y in ((20, 100), (42, 88), (78, 101), (98, 90)):
+            canvas.create_oval(x, y, x + 5, y + 3, fill="#B9855B", outline="")
 
         if status["state"] == "empty":
-            canvas.create_text(cx, 40, text="＋", fill="#BFC9D9", font=theme.f(16))
-            canvas.create_text(cx, 60, text="空地", fill=theme.MUTED, font=theme.f(8))
+            canvas.create_oval(cx - 18, 70, cx + 18, 82, fill="#7D5333", outline="")
+            canvas.create_oval(cx - 9, 28, cx + 9, 46, fill=theme.CARD_SOFT,
+                               outline="#D8C8AE", width=2)
+            canvas.create_text(cx, 37, text="＋", fill="#B8A98F", font=theme.f(13))
+            canvas.create_text(cx, 50, text="空地", fill="#A08F76", font=theme.f(8))
             if theme.SCALE != 1.0:
                 canvas.scale("all", 0, 0, theme.SCALE, theme.SCALE)
             return
@@ -161,62 +182,120 @@ class FarmTab(tk.Frame):
         crop = status["crop"]
         frac = status["frac"]
         ready = status["state"] == "ready"
-        self._draw_plant(canvas, crop, 1.0 if ready else frac, cx, soil_top, ready=ready)
+        self._draw_plant(canvas, crop, 1.0 if ready else frac, cx, 72, ready=ready)
 
-        canvas.create_text(10, 12, text=crop.name, fill=theme.TEXT,
+        canvas.create_text(9, 10, text=crop.name, fill="#6B4A2F",
                            font=theme.f(7, "bold"), anchor="w")
         if status.get("watered"):
-            canvas.create_text(10, 25, text="已浇水", fill=theme.ACCENT,
+            canvas.create_text(9, 22, text="● 已浇水", fill="#4C8FB8",
                                font=theme.f(6), anchor="w")
         if ready:
-            theme.rounded_rect(canvas, 78, 5, 110, 19, 7, fill=theme.GREEN, outline="")
+            theme.rounded_rect(canvas, 78, 5, 111, 19, 7, fill="#4E9C58", outline="")
             canvas.create_text(94, 12, text="可收", fill=theme.WHITE, font=theme.f(7, "bold"))
 
-        canvas.create_text(cx, 92, text="点击收获" if ready else countdown.human(status["remain"]),
+        canvas.create_text(cx, 101, text="点击收获" if ready else countdown.human(status["remain"]),
                            fill="#FFF8EC", font=theme.f(7, "bold"))
 
         bar_y = 107
         theme.rounded_rect(canvas, 10, bar_y - 2, 108, bar_y + 2, 2,
-                           fill="#E7D8C7", outline="")
+                           fill="#6F4A2E", outline="")
         if frac > 0.01:
             theme.rounded_rect(canvas, 10, bar_y - 2, 10 + max(4, 98 * frac), bar_y + 2, 2,
-                               fill=theme.GREEN if ready else theme.AMBER, outline="")
+                               fill="#8FD07A" if ready else "#E7B62E", outline="")
         if theme.SCALE != 1.0:
             canvas.scale("all", 0, 0, theme.SCALE, theme.SCALE)
 
     def _draw_plant(self, canvas, crop, frac, cx, ground_y, ready=False):
-        height = 10 + 30 * frac
+        if crop.id == "mystery":
+            theme.rounded_rect(canvas, cx - 14, ground_y - 28, cx + 14, ground_y - 2, 6,
+                               fill="#F2C94C", outline="#B58A12")
+            canvas.create_text(cx, ground_y - 15, text="?", fill="#8A5A2B",
+                               font=theme.f(13, "bold"))
+            canvas.create_text(cx, ground_y - 34, text="神秘种子", fill="#8A5A2B",
+                               font=theme.f(6))
+            return
+        height = 10 + 24 * frac
         top = ground_y - height
-        canvas.create_line(cx, ground_y, cx, top, fill="#4B7A3C", width=2)
-        leaf_y = ground_y - height * 0.6
-        canvas.create_oval(cx - 15, leaf_y - 5, cx - 1, leaf_y + 5, fill=crop.leaf, outline="")
-        canvas.create_oval(cx + 1, leaf_y - 9, cx + 15, leaf_y + 1, fill=crop.leaf, outline="")
-        if frac > 0.65:
-            canvas.create_oval(cx - 20, leaf_y - 20, cx - 6, leaf_y - 6, fill=crop.leaf, outline="")
+        canvas.create_oval(cx - 15, ground_y - 3, cx + 15, ground_y + 4,
+                           fill="#6F472B", outline="")
+        canvas.create_oval(cx - 10, ground_y - 2, cx + 10, ground_y + 2,
+                           fill="#7D5333", outline="")
+        canvas.create_line(cx, ground_y, cx, top, fill="#3F6B35", width=3)
+        canvas.create_line(cx + 1, ground_y - 2, cx + 1, top, fill="#7FB86A", width=1)
+
+        leaf = crop.leaf
+        light = theme.lighten(leaf, 0.18)
+        dark = theme.darken(leaf, 0.18)
+        for level, side, size in ((0.32, -1, 15), (0.48, 1, 14),
+                                  (0.64, -1, 12), (0.78, 1, 10)):
+            y = ground_y - height * level
+            if y < top + 3:
+                continue
+            tip = cx + side * size
+            canvas.create_polygon(cx, y, cx + side * 5, y - 5, tip, y - 2,
+                                  cx + side * 6, y + 4, fill=light, outline=dark)
+
         if ready:
             if crop.id == "sunflower":
-                canvas.create_oval(cx - 13, top - 22, cx + 13, top + 2, fill="#F2C94C", outline="")
-                canvas.create_oval(cx - 6, top - 15, cx + 6, top - 5, fill="#8A5A2B", outline="")
+                for dx, dy in ((0, -13), (-13, 0), (13, 0), (0, 13),
+                               (-9, -9), (9, -9), (-9, 9), (9, 9)):
+                    canvas.create_oval(cx + dx - 6, top + dy - 6, cx + dx + 6, top + dy + 6,
+                                       fill="#F2C94C", outline="")
+                canvas.create_oval(cx - 8, top - 8, cx + 8, top + 8,
+                                   fill="#8A5A2B", outline="#6B4327")
             elif crop.id == "pumpkin":
-                canvas.create_oval(cx - 16, top - 10, cx + 16, top + 14, fill=crop.fruit, outline="")
-                canvas.create_line(cx - 8, top - 6, cx - 8, top + 10, fill="#C4711F")
-                canvas.create_line(cx + 8, top - 6, cx + 8, top + 10, fill="#C4711F")
+                canvas.create_oval(cx - 18, ground_y - 18, cx + 18, ground_y + 2,
+                                   fill=crop.fruit, outline="#B86423")
+                for dx in (-8, 0, 8):
+                    canvas.create_line(cx + dx, ground_y - 15, cx + dx, ground_y - 1,
+                                       fill="#C4711F")
             elif crop.id == "wheat":
                 for offset in (-10, 0, 10):
-                    canvas.create_line(cx + offset, top + 2, cx + offset, top - 14,
+                    canvas.create_line(cx + offset, ground_y, cx + offset, top - 8,
                                        fill="#D9A93F", width=2)
-                    canvas.create_oval(cx + offset - 4, top - 22, cx + offset + 4, top - 11,
-                                       fill="#E7C25C", outline="")
+                    for dy in (0, 7, 14):
+                        canvas.create_oval(cx + offset - 4, top - 12 + dy,
+                                           cx + offset + 4, top - 3 + dy,
+                                           fill="#E7C25C", outline="")
             elif crop.id == "berry":
-                canvas.create_oval(cx - 10, top - 6, cx + 2, top + 6, fill=crop.fruit, outline="")
-                canvas.create_oval(cx - 1, top - 14, cx + 11, top - 2, fill=crop.fruit, outline="")
-                canvas.create_oval(cx - 6, top + 2, cx + 6, top + 14, fill=crop.fruit, outline="")
+                for dx, dy in ((-8, 0), (7, -5), (0, 6)):
+                    canvas.create_oval(cx + dx - 6, top + dy - 6, cx + dx + 6, top + dy + 6,
+                                       fill=crop.fruit, outline="#A83A50")
+            elif crop.id == "weed":
+                for dx in (-13, -5, 4, 12):
+                    canvas.create_line(cx + dx, ground_y, cx + dx * 1.5, top + 2,
+                                       fill=dark, width=2)
+            elif crop.id == "succulent":
+                for dx, dy in ((0, -7), (-9, 0), (9, 0), (-6, 7), (6, 7)):
+                    canvas.create_oval(cx + dx - 7, top + dy - 5, cx + dx + 7, top + dy + 5,
+                                       fill=crop.leaf, outline=dark)
+                canvas.create_oval(cx - 4, top - 5, cx + 4, top + 3,
+                                   fill=crop.fruit, outline=dark)
+            elif crop.id == "cactus":
+                canvas.create_rectangle(cx - 9, ground_y - 34, cx + 9, ground_y - 2,
+                                        fill=crop.leaf, outline=dark)
+                canvas.create_rectangle(cx - 18, ground_y - 24, cx - 8, ground_y - 14,
+                                        fill=crop.leaf, outline=dark)
+                canvas.create_rectangle(cx + 8, ground_y - 28, cx + 18, ground_y - 18,
+                                        fill=crop.leaf, outline=dark)
+                for yy in range(ground_y - 30, ground_y - 4, 7):
+                    canvas.create_line(cx - 4, yy, cx + 4, yy, fill="#DDE8B8")
+                canvas.create_text(cx, ground_y - 38, text="✿", fill=crop.fruit,
+                                   font=theme.f(8, "bold"))
+            elif crop.id == "pothos":
+                for dx, dy in ((-12, 0), (0, -6), (12, 2), (-6, 10), (7, 12)):
+                    canvas.create_oval(cx + dx - 7, top + dy - 6, cx + dx + 7, top + dy + 6,
+                                       fill=crop.leaf, outline=dark)
             else:
-                canvas.create_polygon(cx, top + 8, cx - 8, top + 22, cx + 8, top + 22,
-                                      fill=crop.fruit, outline="")
-                canvas.create_line(cx - 4, top - 4, cx + 2, top + 4, fill=crop.leaf, width=2)
-        elif frac > 0.3:
-            canvas.create_oval(cx - 4, top - 4, cx + 4, top + 4, fill=crop.fruit, outline="")
+                canvas.create_polygon(cx - 7, ground_y - 8, cx + 7, ground_y - 8,
+                                      cx, ground_y + 9, fill="#E8823C", outline="#B86423")
+                canvas.create_line(cx - 4, ground_y - 6, cx - 6, top + 2,
+                                   fill=light, width=2)
+            canvas.create_text(cx + 18, top - 8, text="✦", fill="#F3D36B",
+                               font=theme.f(8, "bold"))
+        elif frac > 0.5:
+            canvas.create_oval(cx - 5, top - 5, cx + 5, top + 5,
+                               fill=crop.fruit, outline=dark)
 
     # ------------------------------------------------------------ 交互
     def _on_plot(self, index, x_root=None, y_root=None):
@@ -229,6 +308,7 @@ class FarmTab(tk.Frame):
             ok, msg = farm_core.harvest(self.store.farm, index, now)
             if ok:
                 self.store.bump("harvest")
+                self.app.remember("first_harvest", "第一次收获")
                 self.app.toast(msg, "ok", 4000)
                 self.app.mark_dirty(300)
                 self.refresh()
@@ -245,6 +325,11 @@ class FarmTab(tk.Frame):
             self.app.toast(f"还有 {countdown.human(status['remain'])} 就熟了", "info", 2500)
 
     def _seed_menu(self, index, x_root=None, y_root=None):
+        if self._seed_menu_obj is not None:
+            try:
+                self._seed_menu_obj.close()
+            except Exception:
+                pass
         farm = self.store.farm
         level = farm_core.level_from_exp(farm.get("exp", 0))
         seeds = farm.get("seeds") or {}
@@ -252,7 +337,7 @@ class FarmTab(tk.Frame):
             {"type": "header", "dot": theme.GREEN, "title": "种点什么",
              "meta": f"金币 {farm.get('coins', 0)}"},
         ]
-        for crop_id in farm_core.CROP_ORDER:
+        for crop_id in farm_core.PLANTABLE_ORDER:
             crop = farm_core.CROPS[crop_id]
             if level < crop.unlock:
                 rows.append({
@@ -269,8 +354,10 @@ class FarmTab(tk.Frame):
             })
         rows.append({"type": "separator"})
         rows.append({"type": "item", "text": "去买种子…", "command": lambda: self.open_shop("seeds")})
+        rows.append({"type": "item", "text": "关闭", "command": lambda: None})
         menu = widgets.ContextMenu(self, width=232)
         menu.set_rows(rows)
+        self._seed_menu_obj = menu
         menu.show(x_root or (self.winfo_rootx() + theme.px(200)),
                   y_root or (self.winfo_rooty() + theme.px(200)))
 
@@ -279,6 +366,21 @@ class FarmTab(tk.Frame):
         self.app.toast(msg, "ok" if ok else "warn", 3500)
         if ok:
             self.store.bump("planted")
+            self.app.mark_dirty(300)
+            self.refresh()
+
+    def plant_all(self):
+        count, msg = farm_core.plant_all(self.store.farm)
+        self.app.toast(msg, "ok" if count else "info", 4200)
+        if count:
+            self.store.bump("planted", count)
+            self.app.mark_dirty(300)
+            self.refresh()
+
+    def water_all(self):
+        count, msg = farm_core.water_all(self.store.farm)
+        self.app.toast(msg, "ok" if count else "info", 3000)
+        if count:
             self.app.mark_dirty(300)
             self.refresh()
 
@@ -303,7 +405,65 @@ class FarmTab(tk.Frame):
             child.destroy()
         self._build_pet_card()
         tk.Frame(self.side, bg=theme.BG, height=10).pack(fill="x")
+        self._build_showcase_card()
+        tk.Frame(self.side, bg=theme.BG, height=10).pack(fill="x")
         self._build_inventory_card()
+
+    def _build_showcase_card(self):
+        farm = self.store.farm
+        items = [mid for mid in (farm.get("showcase") or []) if mid in mutations.MUTATIONS]
+        card = widgets.Card(self.side, padding=12)
+        card.pack(fill="x")
+        head = tk.Frame(card.body, bg=theme.CARD)
+        head.pack(fill="x")
+        widgets.heading(head, "荣誉展柜", "收获时 5% 概率变异", bg=theme.CARD).pack(side="left")
+        if not items:
+            widgets.empty_hint(card.body, "还没有变异作物，去收一茬试试。", bg=theme.CARD).pack(
+                anchor="w", pady=(8, 2))
+            return
+        grid = tk.Frame(card.body, bg=theme.CARD)
+        grid.pack(fill="x", pady=(8, 0))
+        for index, mid in enumerate(items):
+            item = mutations.MUTATIONS[mid]
+            box = tk.Frame(grid, bg=theme.CARD)
+            box.grid(row=index // 3, column=index % 3, padx=2, pady=2)
+            canvas = tk.Canvas(box, width=theme.px(76), height=theme.px(68),
+                               bg=theme.CARD, highlightthickness=0, cursor="hand2")
+            canvas.pack()
+            selected = mid == self._selected_mutation
+            theme.rounded_rect(canvas, 1, 1, 75, 67, 8,
+                               fill=theme.ACCENT_SOFT if selected else theme.CARD_SOFT,
+                               outline=theme.ACCENT if selected else theme.BORDER_SOFT)
+            canvas.create_text(38, 23, text=item["emoji"], font=("Segoe UI Emoji", 14))
+            canvas.create_text(38, 50, text=item["name"], fill=theme.TEXT,
+                               font=theme.f(6), width=70)
+            canvas.bind("<Button-1>", lambda _e, m=mid: self._select_mutation(m))
+            if theme.SCALE != 1.0:
+                canvas.scale("all", 0, 0, theme.SCALE, theme.SCALE)
+        btn = widgets.FlatButton(card.body, "送给团子 💖", kind="soft", size=8,
+                                 padx=8, pady=3, command=self._send_mutation)
+        btn.pack(anchor="w", pady=(8, 0))
+        btn.set_enabled(self._selected_mutation in items)
+
+    def _select_mutation(self, mid):
+        self._selected_mutation = mid
+        self.refresh()
+
+    def _send_mutation(self):
+        mid = self._selected_mutation
+        showcase = self.store.farm.get("showcase") or []
+        if mid not in showcase:
+            return
+        showcase.remove(mid)
+        self._selected_mutation = None
+        pet = self.store.pet
+        pet["mood"] = min(100.0, float(pet.get("mood", 80)) + 5)
+        pet["exp"] = float(pet.get("exp", 0)) + 5
+        reply = mutations.MUTATIONS[mid]["reply"]
+        self.app.pet_say(reply, 9000)
+        self.app.toast(reply, "ok", 6000)
+        self.app.mark_dirty(300)
+        self.refresh()
 
     def _build_pet_card(self):
         pet = self.store.pet
@@ -365,7 +525,7 @@ class FarmTab(tk.Frame):
         if not inventory:
             widgets.empty_hint(body, "收获的作物会放在这里", bg=theme.CARD).pack(anchor="w", pady=(8, 0))
             return
-        for crop_id in farm_core.CROP_ORDER:
+        for crop_id in farm_core.PLANTABLE_ORDER:
             count = inventory.get(crop_id, 0)
             if count <= 0:
                 continue
@@ -391,7 +551,7 @@ class FarmTab(tk.Frame):
             {"type": "header", "dot": theme.PINK, "title": "喂团子",
              "meta": f"饱食 {int(self.store.pet.get('hunger', 0))}"},
         ]
-        for crop_id in farm_core.CROP_ORDER:
+        for crop_id in farm_core.PLANTABLE_ORDER:
             count = inventory.get(crop_id, 0)
             if count <= 0:
                 continue

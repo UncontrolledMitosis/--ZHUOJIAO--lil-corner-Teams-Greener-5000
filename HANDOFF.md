@@ -39,8 +39,9 @@ zhuojiao/
 
 ```bash
 python app.py                          # 带控制台运行
-python -m unittest discover -s tests   # 逻辑测试（43 个）
+python tests/test_core.py              # 纯逻辑测试（52 个，不需要窗口）
 python tests/test_ui_smoke.py          # 界面冒烟测试（9 个，会弹窗口）
+python -m unittest discover -s tests   # 两组一起跑（61 个）
 ```
 
 改动后至少把这两组测试跑一遍，当前基线是全过。
@@ -52,6 +53,8 @@ python tests/test_ui_smoke.py          # 界面冒烟测试（9 个，会弹窗�
 | 配色、字号 | `core/theme.py` |
 | 上下班/午休时间、提醒 | `core/countdown.py` + `features/settings.py` |
 | 作物价格、生长时间、解锁等级 | `core/farm.py` 的 `CROPS` |
+| 待办提醒规则 | `core/reminders.py` + `features/todos.py` |
+| 每日一句语录 | `core/quotes.py` 的 `QUOTES` |
 | 桌宠状态衰减、投喂、皮肤 | `core/pet.py` |
 | 桌宠长什么样 | `features/pet.py` 的 `_draw` |
 | 页面布局 | `features/*.py` |
@@ -59,12 +62,13 @@ python tests/test_ui_smoke.py          # 界面冒烟测试（9 个，会弹窗�
 
 ## 交付给别人用
 
+**打包必须附带 `docs/桌角-使用说明.pdf`**（先从 README 重新生成）。
 把整个项目文件夹压缩成 zip（排除 `__pycache__`、`tests/_tmp*`、`data/`、`portable.txt`），
 对方解压后双击 `启动.bat` 即可。数据在 `%APPDATA%\ZhuoJiao\data.json`。
 
 ## 需要知道的几件事
 
-- 这是 Windows 优先的项目：全局热键、任务栏最小化、桌宠透明背景都用了 Win32 API，
+- 这是 Windows 优先的项目：全局热键、桌宠透明背景都用了 Win32 API，
   非 Windows 会降级，但主界面和逻辑仍能跑。
 - 数据只有一个 JSON，没有服务端、没有账号、不联网；备份就是复制 `data.json`。
 - 界面是 DPI 感知的，新增控件请用 `theme.px()` / `theme.f()`，不要写死像素。

@@ -41,8 +41,9 @@ def _parse(combo: str):
 class HotkeyManager:
     """注册一个系统级热键；不支持的系统上 ok 会一直是 False。"""
 
-    def __init__(self, combo: str = "ctrl+shift+h"):
+    def __init__(self, combo: str = "ctrl+shift+h", hotkey_id: int = 1):
         self.combo = combo
+        self.hotkey_id = int(hotkey_id)
         self.ok = False
         self.error = ""
         self._count = 0
@@ -69,7 +70,7 @@ class HotkeyManager:
         if not vk:
             self.error = "热键格式不对"
             return
-        if not user32.RegisterHotKey(None, 1, mods, vk):
+        if not user32.RegisterHotKey(None, self.hotkey_id, mods, vk):
             self.error = "热键被其他程序占用了"
             return
         self.ok = True
@@ -88,7 +89,7 @@ class HotkeyManager:
             self.error = str(exc)
         finally:
             try:
-                user32.UnregisterHotKey(None, 1)
+                user32.UnregisterHotKey(None, self.hotkey_id)
             except Exception:
                 pass
             self.ok = False

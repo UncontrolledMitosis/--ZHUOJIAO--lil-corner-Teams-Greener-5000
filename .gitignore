@@ -1,4 +1,4 @@
-__pycache__/
+﻿__pycache__/
 *.py[cod]
 *.pyo
 data/
@@ -8,3 +8,10 @@ error.log
 *.bak
 .venv/
 venv/
+
+# 自检工具产生的临时目录
+.probe*/
+docs/readme/_raw/
+
+# 调试符号
+*.pdb

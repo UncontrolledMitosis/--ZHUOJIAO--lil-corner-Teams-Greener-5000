@@ -1,7 +1,12 @@
-"""桌宠：状态、衰减、投喂、互动、等级与皮肤。
+"""桌宠：状态、衰减、投喂、互动、等级、物种与外观。
 
-农场赚的金币可以买零食喂它；作物可以直接投喂。它会饿、会困、会闹脾气，
-但永远不会死——上班已经够累了，桌宠只负责陪着你。
+V2 规则（09_REVIEW_DECISIONS.md / 10_UI_DIRECTION.md）：
+- 自给自足：不喊饿、不催、几天没打开也不掉好感、不死亡
+- 摸摸 / 喂食 / 陪玩是「增加反应」，不是「维持它活着」
+- 猫和狗共用同一套行为与进度，只是素材清单不同（species-specific manifest）
+- 外观按物种分别记住（preferences per species），换物种不丢进度与库存
+
+V1 的 SKINS（需解锁的皮肤）保留给稳定版界面用；V2 主界面不再用它。
 """
 from __future__ import annotations
 
@@ -12,16 +17,46 @@ from typing import Dict, List, Optional, Tuple
 
 from .farm import CROPS, level_up_happened as farm_level_up  # noqa: F401  (便于外部复用)
 
+# ----------------------------------------------------------------- 物种 / 外观
+COMPANION_SPECIES = ("cat", "dog")
+
+SPECIES_META = {
+    "cat": {"name": "猫咪", "default_look": "cream"},
+    "dog": {"name": "狗狗", "default_look": "oatmeal"},
+}
+
+# 每个物种各自的外观（都对应 asset manifest 里的 appearance id）
+LOOKS: Dict[str, Dict[str, Dict[str, str]]] = {
+    "cat": {
+        "cream": {"name": "奶油猫", "body": "#F7E7CE", "ear": "#F3B3A8", "line": "#6B5A48"},
+        "peach": {"name": "蜜桃猫", "body": "#FBDCCF", "ear": "#EFBFAE", "line": "#7A5347"},
+    },
+    "dog": {
+        "oatmeal": {"name": "燕麦狗", "body": "#E8D3B0", "ear": "#C8A87E", "line": "#6B5740"},
+        "caramel": {"name": "焦糖狗", "body": "#E2B98D", "ear": "#BE9161", "line": "#6E5033"},
+    },
+}
+
+DEFAULT_COMPANION = {
+    "visible": False,          # 首次启动默认不显示，等用户自己选
+    "species": "cat",
+    "looks": {},               # 每个物种各自记住外观 {"cat": "cream", "dog": "oatmeal"}
+    "size": "standard",        # small / standard
+    "edge": "bottom_right",    # 平时贴着哪个屏幕边缘
+}
+
 PET_LEVELS = [0, 30, 90, 180, 320, 520, 800, 1200, 1700]
 
+# V1 稳定版的皮肤表（V2 主界面不用，保留避免破坏旧界面与旧测试）
 SKINS: Dict[str, Dict[str, str]] = {
     "cream": {"name": "奶油团", "body": "#F7E7CE", "belly": "#FFF8EE", "ear": "#E9CDAA", "cheek": "#F3B3A8"},
     "mint": {"name": "薄荷团", "body": "#D8EFE1", "belly": "#F3FCF7", "ear": "#B8DFC8", "cheek": "#F1AFA6"},
     "lilac": {"name": "葡萄团", "body": "#E7DEF8", "belly": "#F8F4FF", "ear": "#CDBCE8", "cheek": "#F0B0C0"},
     "peach": {"name": "蜜桃团", "body": "#FBDCCF", "belly": "#FFF2EC", "ear": "#EFBFAE", "cheek": "#EF9C97"},
+    "leo": {"name": "Leo", "body": "#0E6E86", "belly": "#FFF6D8", "ear": "#0A5568", "cheek": "#F3A6A0"},
 }
 
-SKIN_UNLOCK = {"cream": 1, "mint": 2, "lilac": 4, "peach": 6}
+SKIN_UNLOCK = {"cream": 1, "mint": 2, "lilac": 4, "peach": 6, "leo": 1}
 
 TREATS: Dict[str, Dict] = {
     "fish": {"id": "fish", "name": "小鱼干", "price": 24, "hunger": 20, "mood": 8, "energy": 0, "exp": 8,
@@ -33,6 +68,80 @@ TREATS: Dict[str, Dict] = {
 }
 
 TREAT_ORDER = ["fish", "milk", "cake"]
+
+
+# ----------------------------------------------------------------- 物种 / 外观
+def normalize_companion(raw: Optional[Dict]) -> Dict:
+    """把存档里的陪伴物设置补全成当前结构（老存档没有这些字段也能用）。"""
+    data = dict(DEFAULT_COMPANION)
+    if isinstance(raw, dict):
+        data.update({k: v for k, v in raw.items() if k in DEFAULT_COMPANION})
+    if data.get("species") not in COMPANION_SPECIES:
+        data["species"] = "cat"
+    if data.get("size") not in ("small", "standard"):
+        data["size"] = "standard"
+    if data.get("edge") not in ("bottom_right", "bottom_left", "top_right", "top_left", "keep"):
+        data["edge"] = "bottom_right"
+    looks = data.get("looks")
+    if not isinstance(looks, dict):
+        looks = {}
+    fixed: Dict[str, str] = {}
+    for species in COMPANION_SPECIES:
+        allowed = list(LOOKS[species])
+        value = looks.get(species)
+        fixed[species] = value if value in allowed else SPECIES_META[species]["default_look"]
+    data["looks"] = fixed
+    data["visible"] = bool(data.get("visible"))
+    return data
+
+
+def companion_look(companion: Dict, species: Optional[str] = None) -> str:
+    """当前（或指定物种的）外观 id。"""
+    companion = normalize_companion(companion)
+    species = species if species in COMPANION_SPECIES else companion["species"]
+    return companion["looks"][species]
+
+
+def companion_colors(companion: Dict) -> Dict[str, str]:
+    companion = normalize_companion(companion)
+    species = companion["species"]
+    look = companion["looks"][species]
+    palette = dict(LOOKS[species][look])
+    palette["species"] = species
+    palette["look"] = look
+    return palette
+
+
+def set_companion_species(companion: Dict, species: str) -> Tuple[Dict, bool]:
+    """换物种：只改物种与可见性，进度 / 库存 / 每个物种的外观都保留。"""
+    data = normalize_companion(companion)
+    if species not in COMPANION_SPECIES:
+        raise ValueError("没有这个物种")
+    changed = data["species"] != species
+    data["species"] = species
+    return data, changed
+
+
+def set_companion_look(companion: Dict, look: str, species: Optional[str] = None) -> Dict:
+    data = normalize_companion(companion)
+    species = species if species in COMPANION_SPECIES else data["species"]
+    if look not in LOOKS[species]:
+        raise ValueError("这个物种没有这个外观")
+    data["looks"][species] = look
+    return data
+
+
+def companion_manifest_path(species: str, look: Optional[str] = None) -> str:
+    """素材清单的稳定路径（业务逻辑只认 id，不认具体文件名）。"""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    species = species if species in COMPANION_SPECIES else "cat"
+    base = root / "assets" / "companions" / species
+    if look:
+        return str(base / f"{look}.json")
+    return str(base / "manifest.json")
+
 
 
 # ----------------------------------------------------------------- 等级
@@ -81,9 +190,9 @@ def mood_key(pet: Dict) -> str:
 MOOD_TEXT = {
     "happy": "心情很好",
     "ok": "还不错",
-    "sad": "有点闷闷不乐",
-    "hungry": "肚子饿了",
-    "sleepy": "困得睁不开眼",
+    "sad": "有点安静",
+    "hungry": "在打盹",
+    "sleepy": "在打盹",
     "sleeping": "睡着啦",
 }
 
@@ -158,6 +267,19 @@ def feed(pet: Dict, hunger: float = 0, mood: float = 0, energy: float = 0, exp: 
     return True, msg
 
 
+def remember(pet: Dict, key: str, text: str) -> bool:
+    """记录一次成长记忆；同一个 key 只记一次。"""
+    keys = pet.setdefault("memory_keys", [])
+    if key in keys:
+        return False
+    keys.append(key)
+    pet.setdefault("memories", []).append({
+        "day": time.strftime("%Y-%m-%d"),
+        "text": text,
+    })
+    return True
+
+
 def feed_crop(farm: Dict, pet: Dict, crop_id: str) -> Tuple[bool, str]:
     crop = CROPS.get(crop_id)
     inventory = farm.setdefault("inventory", {})
@@ -179,7 +301,22 @@ def buy_treat(farm: Dict, pet: Dict, treat_id: str) -> Tuple[bool, str]:
     if farm.get("coins", 0) < price:
         return False, f"金币不够，还差 {price - farm.get('coins', 0)}"
     farm["coins"] = farm.get("coins", 0) - price
-    ok, msg = feed(
+    bag = pet.setdefault("treats", {})
+    bag[treat_id] = int(bag.get(treat_id, 0)) + 1
+    return True, f"{treat['name']} 已放进背包（-{price} 金币）"
+
+
+def feed_treat(pet: Dict, treat_id: str) -> Tuple[bool, str]:
+    treat = TREATS.get(treat_id)
+    if not treat:
+        return False, "没有这种零食"
+    bag = pet.setdefault("treats", {})
+    if int(bag.get(treat_id, 0)) <= 0:
+        return False, f"背包里没有{treat['name']}了"
+    bag[treat_id] = int(bag[treat_id]) - 1
+    if bag[treat_id] <= 0:
+        bag.pop(treat_id, None)
+    return feed(
         pet,
         hunger=treat.get("hunger", 0),
         mood=treat.get("mood", 0),
@@ -187,7 +324,7 @@ def buy_treat(farm: Dict, pet: Dict, treat_id: str) -> Tuple[bool, str]:
         exp=treat.get("exp", 0),
         source=treat["name"],
     )
-    return ok, f"{msg}（-{price} 金币）"
+
 
 
 def pat(pet: Dict) -> Tuple[bool, str]:
@@ -235,21 +372,24 @@ def set_name(pet: Dict, name: str) -> str:
 
 
 # ----------------------------------------------------------------- 说话
+# V2 规则：桌宠自给自足——不喊饿、不说「你是不是把我忘了」、不催、不制造内疚。
+# 饱食/心情数值还在（摸摸、喂食会增加反应），但不再是「维持它活着」。
 IDLE_LINES = [
-    "下班还早吗？",
+    "这里很暖和。",
+    "窗边有点亮。",
+    "我在角落里，不吵你。",
     "要不要喝口水。",
-    "我在这儿陪你。",
-    "今天的待办做完了吗？",
-    "偷懒五分钟不算偷懒。",
-    "腰挺直一点。",
-    "眼睛累了吧，看看远处。",
+    "坐累了就起来走两步。",
+    "看看远处吧，眼睛歇一会儿。",
+    "这个下午的节奏，还行吗。",
 ]
 
-HUNGRY_LINES = ["肚子在叫了……", "有胡萝卜吗？", "想吃小鱼干。", "农场里有熟的吗？"]
-SLEEPY_LINES = ["好困……", "让我眯一会儿。", "眼皮好重。"]
-SAD_LINES = ["有点无聊。", "摸摸我嘛。", "你是不是把我忘了。"]
-HAPPY_LINES = ["今天心情很好！", "再来一块蛋糕？", "和你在一起真好。"]
+HAPPY_LINES = ["今天天气不错。", "我在晒太阳。", "尾巴自己摇起来了。"]
+SLEEPY_LINES = ["眯一会儿。", "打个盹，不叫你。"]
 SLEEP_LINES = ["Zzz……", "（翻了个身）"]
+
+# 旧的「饿了 / 好无聊 / 把我忘了」不再主动说；保留一组只在被摸时用的柔和回复
+QUIET_LINES = ["（安静地待着）", "嗯，我在。", "不用管我也没关系。"]
 
 
 def speech(pet: Dict, kind: str = "idle") -> str:
@@ -257,12 +397,10 @@ def speech(pet: Dict, kind: str = "idle") -> str:
     if key == "sleeping":
         return random.choice(SLEEP_LINES)
     if kind == "idle":
-        if key == "hungry":
-            return random.choice(HUNGRY_LINES)
-        if key == "sleepy":
+        if key in ("hungry", "sleepy"):
             return random.choice(SLEEPY_LINES)
         if key == "sad":
-            return random.choice(SAD_LINES)
+            return random.choice(QUIET_LINES)
         if key == "happy":
             return random.choice(HAPPY_LINES)
         return random.choice(IDLE_LINES)

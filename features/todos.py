@@ -2,12 +2,12 @@
 from __future__ import annotations
 
 import time
-from datetime import date
+from datetime import date, datetime
 
 import tkinter as tk
 from tkinter import messagebox
 
-from core import countdown, theme, widgets
+from core import countdown, reminders, theme, widgets
 
 PRIORITIES = {
     3: ("高", theme.RED, theme.RED_SOFT),
@@ -44,6 +44,7 @@ class PriorityPicker(tk.Label):
         self._bg = bg or theme.CARD
         self._value = value
         self._command = command
+        self._menu = None
         super().__init__(master, bg=self._bg, font=theme.f(8, "bold"), padx=9, pady=4,
                          cursor="hand2", bd=0)
         self._paint()
@@ -54,6 +55,11 @@ class PriorityPicker(tk.Label):
         self.configure(text=f"{label}优先", fg=fg, bg=bg)
 
     def _open(self, _event=None):
+        if self._menu is not None:
+            try:
+                self._menu.close()
+            except Exception:
+                pass
         rows = []
         for value in (3, 2, 1):
             label, fg, _bg = PRIORITIES[value]
@@ -64,6 +70,7 @@ class PriorityPicker(tk.Label):
             })
         menu = widgets.ContextMenu(self, width=168)
         menu.set_rows(rows)
+        self._menu = menu
         menu.show(self.winfo_rootx(), self.winfo_rooty() + self.winfo_height() + theme.px(4))
 
     def set_value(self, value, notify=True):
@@ -104,7 +111,23 @@ class TodosTab(tk.Frame):
                                           command=self.add_todo)
         self.add_btn.pack(side="left", padx=(8, 0))
 
-        hint = tk.Label(top.body, text="截止日可以直接写：今天 / 明天 / 周五 / 11-08，不写也行",
+        remind_row = tk.Frame(top.body, bg=theme.CARD)
+        remind_row.pack(fill="x", pady=(8, 0))
+        tk.Label(remind_row, text="提醒", bg=theme.CARD, fg=theme.TEXT_SUB,
+                 font=theme.f(8)).pack(side="left")
+        self.remind_date = widgets.EntryBox(
+            remind_row, placeholder="日期 明天/11-05", width=15, on_enter=self.add_todo,
+        )
+        self.remind_date.pack(side="left", padx=(8, 0), ipady=3)
+        self.remind_time = widgets.EntryBox(
+            remind_row, placeholder="时间 18:30", width=9, on_enter=self.add_todo,
+        )
+        self.remind_time.pack(side="left", padx=(6, 0), ipady=3)
+        tk.Label(remind_row, text="留空不提醒 · 到点由团子提醒，不响铃",
+                 bg=theme.CARD, fg=theme.MUTED, font=theme.f(8)).pack(side="left", padx=(10, 0))
+
+        hint = tk.Label(top.body, text="截止日可以直接写：今天 / 明天 / 周五 / 11-08，不写也行；"
+                                       "提醒精确到分钟",
                         bg=theme.CARD, fg=theme.MUTED, font=theme.f(8), anchor="w")
         hint.pack(fill="x", pady=(8, 0))
 
@@ -160,6 +183,16 @@ class TodosTab(tk.Frame):
             if not due:
                 self.app.toast("日期看不懂，可以写 今天 / 明天 / 周五 / 11-08", "warn", 4000)
                 return
+        try:
+            remind_at = reminders.parse_optional_reminder(
+                self.remind_date.get_value(), self.remind_time.get_value()
+            )
+        except ValueError as exc:
+            self.app.toast(str(exc), "warn", 4500)
+            return
+        if remind_at and reminders.to_datetime(remind_at) <= datetime.now():
+            self.app.toast("提醒时间要晚于现在", "warn", 3500)
+            return
         orders = [float(t.get("order", 0)) for t in self.store.todos]
         order = (min(orders) - 1) if orders else 0
         todo = {
@@ -171,22 +204,30 @@ class TodosTab(tk.Frame):
             "created": time.time(),
             "done_at": None,
             "order": order,
+            "remind_at": remind_at,
+            "reminded": False,
         }
         self.store.todos.append(todo)
         self.entry.clear()
         self.due.clear()
+        self.remind_date.clear()
+        self.remind_time.clear()
         self._filter = 1
         self.segment.select(0, notify=False)
         self.app.mark_dirty(400)
         self.app._update_badges()
         self.refresh()
-        self.app.toast("记下了", "ok", 1800)
+        self.app.toast("记下了，到点让团子提醒你" if remind_at else "记下了", "ok", 2000)
 
     def toggle(self, todo):
-        todo["done"] = not bool(todo.get("done"))
-        todo["done_at"] = time.time() if todo["done"] else None
-        self.app.mark_dirty(400)
-        self.app._update_badges()
+        was_done = bool(todo.get("done"))
+        msg = self.app.set_todo_done(todo, not was_done)
+        if not todo["done"]:
+            moment = reminders.to_datetime(todo.get("remind_at"))
+            if moment is not None and moment > datetime.now():
+                todo["reminded"] = False
+        if msg:
+            self.app.toast(msg, "ok", 4200)
         self.refresh()
 
     def delete(self, todo):
@@ -293,6 +334,15 @@ class TodosTab(tk.Frame):
             )
             tk.Label(tags, text=f"截止 {due_text}", bg=theme.CARD, fg=color,
                      font=theme.f(7)).pack(side="left", padx=(8, 0))
+        if todo.get("remind_at"):
+            remind_text = reminders.format_reminder(todo.get("remind_at"))
+            if remind_text:
+                if todo.get("reminded"):
+                    text, color = f"已提醒 {remind_text}", theme.MUTED
+                else:
+                    text, color = f"提醒 {remind_text}", theme.ACCENT
+                tk.Label(tags, text=text, bg=theme.CARD, fg=color,
+                         font=theme.f(7)).pack(side="left", padx=(8, 0))
         if done and todo.get("done_at"):
             tk.Label(tags, text="已完成", bg=theme.CARD, fg=theme.GREEN,
                      font=theme.f(7)).pack(side="left", padx=(8, 0))
@@ -301,6 +351,7 @@ class TodosTab(tk.Frame):
 class TodoDialog(tk.Toplevel):
     def __init__(self, master, todo, on_save):
         super().__init__(master)
+        self.app = getattr(master, "app", None)
         self.todo = todo
         self.on_save = on_save
         self.overrideredirect(True)
@@ -329,6 +380,23 @@ class TodoDialog(tk.Toplevel):
         if todo.get("due"):
             self.due.set_value(todo.get("due"))
 
+        remind_row = tk.Frame(body, bg=theme.CARD)
+        remind_row.pack(fill="x", pady=(8, 0))
+        tk.Label(remind_row, text="提醒", bg=theme.CARD, fg=theme.TEXT_SUB,
+                 font=theme.f(8)).pack(side="left")
+        self.remind_date = widgets.EntryBox(remind_row, placeholder="日期 11-05", width=14)
+        self.remind_date.pack(side="left", padx=(8, 0), ipady=4)
+        self.remind_time = widgets.EntryBox(remind_row, placeholder="时间 18:30", width=9)
+        self.remind_time.pack(side="left", padx=(6, 0), ipady=4)
+        moment = reminders.to_datetime(todo.get("remind_at"))
+        if moment is not None:
+            self.remind_date.set_value(f"{moment:%Y-%m-%d}")
+            self.remind_time.set_value(f"{moment:%H:%M}")
+
+        self.error = tk.Label(body, text="", bg=theme.CARD, fg=theme.RED,
+                              font=theme.f(8), anchor="w")
+        self.error.pack(fill="x", pady=(6, 0))
+
         foot = tk.Frame(outer, bg=theme.CARD)
         foot.pack(fill="x", padx=16, pady=(14, 14))
         widgets.FlatButton(foot, "取消", kind="ghost", padx=12, pady=5,
@@ -336,7 +404,7 @@ class TodoDialog(tk.Toplevel):
         widgets.FlatButton(foot, "保存", kind="primary", padx=14, pady=5,
                            command=self.save).pack(side="right", padx=(0, 8))
 
-        width, height = theme.px(380), theme.px(210)
+        width, height = theme.px(400), theme.px(270)
         self.geometry(f"{width}x{height}")
         try:
             parent = master.winfo_toplevel()
@@ -346,7 +414,7 @@ class TodoDialog(tk.Toplevel):
         except Exception:
             pass
         self.attributes("-topmost", True)
-        self.grab_set()
+        # 不抢全局 grab：万一把弹窗拖到后面，主窗口仍然能点“×”退出。
         self.after(50, self._raise)
         self.after(200, self._raise)
         self.bind("<Escape>", lambda _e: self.destroy())
@@ -359,18 +427,38 @@ class TodoDialog(tk.Toplevel):
         except Exception:
             pass
 
+    def _set_error(self, text: str):
+        self.error.configure(text=text)
+
     def save(self):
         text = self.text.get_value()
         if not text:
+            self._set_error("待办内容不能为空")
             return
         due_raw = self.due.get_value()
         due = None
         if due_raw:
             due = countdown.parse_date_input(due_raw, date.today())
             if not due:
+                self._set_error("截止日期看不懂，可以写 今天 / 周五 / 11-08")
                 return
+        try:
+            remind_at = reminders.parse_optional_reminder(
+                self.remind_date.get_value(), self.remind_time.get_value()
+            )
+        except ValueError as exc:
+            self._set_error(str(exc))
+            return
+        old_remind = self.todo.get("remind_at")
+        if (remind_at and remind_at != old_remind
+                and reminders.to_datetime(remind_at) <= datetime.now()):
+            self._set_error("提醒时间要晚于现在")
+            return
         self.todo["text"] = text
         self.todo["priority"] = self.priority.value
         self.todo["due"] = due
+        if remind_at != old_remind:
+            self.todo["reminded"] = False
+        self.todo["remind_at"] = remind_at
         self.on_save()
         self.destroy()

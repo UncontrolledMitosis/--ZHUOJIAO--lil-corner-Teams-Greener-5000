@@ -5,16 +5,17 @@
 from __future__ import annotations
 
 import json
+import random
 import shutil
 import sys
 import tempfile
 import unittest
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from core import countdown, farm, pet, store  # noqa: E402
+from core import countdown, farm, fishing, furniture, mystery, mutations, pet, quotes, reminders, rewards, store  # noqa: E402
 
 
 def settings(**kwargs):
@@ -129,6 +130,66 @@ class CountdownTests(unittest.TestCase):
         self.assertIsNone(countdown.next_reminder(590, [30, 10, 5, 1], [10]))
 
 
+class ReminderTests(unittest.TestCase):
+    def test_parse_time_text(self):
+        self.assertEqual(reminders.parse_time_text("9:05"), time(9, 5))
+        self.assertEqual(reminders.parse_time_text("09:30"), time(9, 30))
+        self.assertEqual(reminders.parse_time_text("930"), time(9, 30))
+        self.assertEqual(reminders.parse_time_text("14点30"), time(14, 30))
+        self.assertIsNone(reminders.parse_time_text("24:00"))
+        self.assertIsNone(reminders.parse_time_text("下午"))
+
+    def test_parse_reminder(self):
+        today = date(2026, 11, 3)
+        self.assertEqual(reminders.parse_reminder("明天", "14:30", today), "2026-11-04 14:30")
+        self.assertEqual(reminders.parse_reminder("11-05", "930", today), "2026-11-05 09:30")
+        self.assertIsNone(reminders.parse_reminder("", "", today))
+        self.assertIsNone(reminders.parse_optional_reminder("11-05", "", today))
+        self.assertIsNone(reminders.parse_optional_reminder("", "", today))
+        self.assertEqual(reminders.parse_optional_reminder("", "09:30", today), "2026-11-03 09:30")
+        with self.assertRaises(ValueError):
+            reminders.parse_reminder("明天", "", today)
+        with self.assertRaises(ValueError):
+            reminders.parse_reminder("下个月", "14:30", today)
+
+    def test_due_todos_skips_done_reminded_and_future(self):
+        now = datetime(2026, 11, 3, 14, 30)
+        todos = [
+            {"text": "到点", "remind_at": "2026-11-03 14:29", "done": False, "reminded": False},
+            {"text": "未来", "remind_at": "2026-11-03 14:31", "done": False, "reminded": False},
+            {"text": "完成", "remind_at": "2026-11-03 14:29", "done": True, "reminded": False},
+            {"text": "已提醒", "remind_at": "2026-11-03 14:29", "done": False, "reminded": True},
+        ]
+        due = reminders.due_todos(todos, now)
+        self.assertEqual([todo["text"] for todo in due], ["到点"])
+
+    def test_todo_without_reminder_is_valid_and_never_due(self):
+        now = datetime(2026, 11, 3, 14, 30)
+        todo = {"text": "没有提醒也可以", "remind_at": None, "done": False, "reminded": False}
+        self.assertFalse(reminders.is_due(todo, now))
+        self.assertEqual(reminders.due_todos([todo], now), [])
+
+    def test_format_reminder(self):
+        base = date(2026, 11, 3)
+        self.assertEqual(reminders.format_reminder("2026-11-03 14:30", base), "今天 14:30")
+        self.assertEqual(reminders.format_reminder("2026-11-04 09:00", base), "明天 09:00")
+        self.assertEqual(reminders.format_reminder("2026-11-08 18:30", base), "11-08 18:30")
+        self.assertEqual(reminders.format_reminder("", base), "")
+
+
+class QuoteTests(unittest.TestCase):
+    def test_daily_quote_is_stable_and_changes_next_day(self):
+        day = date(2026, 11, 3)
+        self.assertEqual(quotes.daily_quote(day), quotes.daily_quote(day))
+        self.assertIn(quotes.daily_quote(day), quotes.QUOTES)
+        self.assertNotEqual(quotes.daily_quote(day), quotes.daily_quote(day + timedelta(days=1)))
+
+    def test_quotes_are_not_empty_or_duplicated(self):
+        self.assertGreater(len(quotes.QUOTES), 30)
+        self.assertEqual(len(quotes.QUOTES), len(set(quotes.QUOTES)))
+        self.assertTrue(all(quote.strip() for quote in quotes.QUOTES))
+
+
 class FarmTests(unittest.TestCase):
     def setUp(self):
         self.f = {
@@ -146,7 +207,7 @@ class FarmTests(unittest.TestCase):
         self.assertEqual(self.f["seeds"]["carrot"], 1)
         self.assertEqual(farm.plot_status(self.f, 0, now + 10)["state"], "growing")
         self.assertEqual(farm.plot_status(self.f, 0, now + 130)["state"], "ready")
-        ok, _ = farm.harvest(self.f, 0, now + 130)
+        ok, _ = farm.harvest(self.f, 0, now + 130, rng=random.Random(0))
         self.assertTrue(ok)
         self.assertEqual(self.f["inventory"]["carrot"], 1)
         self.assertIsNone(self.f["plots"][0])
@@ -201,6 +262,134 @@ class FarmTests(unittest.TestCase):
         self.assertEqual(farm.level_from_exp(49), 2)
         self.assertEqual(farm.level_from_exp(50), 3)
 
+    def test_plant_all_fills_empty_and_prefers_valuable_seeds(self):
+        self.f["seeds"] = {"carrot": 2, "wheat": 1}
+        count, msg = farm.plant_all(self.f, now=0)
+        self.assertEqual(count, 3)
+        self.assertEqual(self.f["seeds"].get("carrot", 0), 0)
+        self.assertEqual(self.f["seeds"].get("wheat", 0), 0)
+        crops = [farm.plot_status(self.f, i, 0)["crop"].id for i in range(3)]
+        self.assertEqual(crops[0], "wheat")
+        self.assertIn("一键种下", msg)
+
+    def test_plant_all_without_seeds(self):
+        self.f["seeds"] = {}
+        count, msg = farm.plant_all(self.f, now=0)
+        self.assertEqual(count, 0)
+        self.assertIn("种子", msg)
+
+    def test_bulk_buy_seeds(self):
+        self.f["coins"] = 1000
+        ok, msg = farm.buy_seed(self.f, "carrot", 10)
+        self.assertTrue(ok)
+        self.assertEqual(self.f["seeds"]["carrot"], 12)
+        self.assertEqual(self.f["coins"], 900)
+        self.assertIn("10", msg)
+
+    def test_water_all(self):
+        f = {
+            "coins": 0, "exp": 0, "plots": [None] * 3,
+            "seeds": {"carrot": 2}, "inventory": {},
+        }
+        farm.plant(f, 0, "carrot", 0)
+        farm.plant(f, 1, "carrot", 0)
+        count, msg = farm.water_all(f, 10)
+        self.assertEqual(count, 2)
+        self.assertIn("浇", msg)
+        self.assertTrue(f["plots"][0]["watered"])
+        self.assertEqual(farm.water_all(f, 20)[0], 0)
+
+
+class FishingTests(unittest.TestCase):
+    def setUp(self):
+        self.farm = {"coins": 1000}
+        self.state = fishing.default_state(date(2026, 11, 3))
+        self.rng = random.Random(7)
+
+    def test_daily_limit(self):
+        for _ in range(fishing.DAILY_LIMIT):
+            ok, fish_id, _used, _msg = fishing.catch(
+                self.state, date(2026, 11, 3), self.rng
+            )
+            self.assertTrue(ok)
+            self.assertIn(fish_id, fishing.FISH)
+        self.assertEqual(fishing.remaining(self.state, date(2026, 11, 3)), 0)
+        ok, _fish, _used, msg = fishing.catch(self.state, date(2026, 11, 3), self.rng)
+        self.assertFalse(ok)
+        self.assertIn("明天", msg)
+
+    def test_sell_and_tank(self):
+        self.state["inventory"] = {"koi": 2}
+        coins, items = fishing.sell_all(self.farm, self.state)
+        self.assertEqual((coins, items), (150, 1))
+        self.state["inventory"] = {"koi": 4}
+        for _ in range(fishing.TANK_SLOTS):
+            ok, _msg = fishing.add_to_tank(self.state, "koi")
+            self.assertTrue(ok)
+        self.assertFalse(fishing.add_to_tank(self.state, "koi")[0])
+        self.assertEqual(len(self.state["tank"]), fishing.TANK_SLOTS)
+        self.assertTrue(fishing.remove_from_tank(self.state, 0)[0])
+        self.assertEqual(self.state["inventory"]["koi"], 2)
+
+    def test_bait_is_consumed(self):
+        ok, _msg = fishing.buy_bait(self.farm, self.state, 2)
+        self.assertTrue(ok)
+        self.assertEqual(self.farm["coins"], 880)
+        self.assertEqual(self.state["bait"], 2)
+        ok, _fish, used, _msg = fishing.catch(self.state, date(2026, 11, 3), self.rng)
+        self.assertTrue(ok)
+        self.assertTrue(used)
+        self.assertEqual(self.state["bait"], 1)
+
+
+class RewardTests(unittest.TestCase):
+    def test_todo_reward_rules(self):
+        today = date(2026, 11, 3)
+        normal = rewards.todo_reward({"priority": 2, "due": None}, today, random.Random(1))
+        high = rewards.todo_reward({"priority": 3, "due": None}, today, random.Random(1))
+        late = rewards.todo_reward({"priority": 3, "due": "2026-11-01"}, today, random.Random(1))
+        self.assertEqual(normal["coins"], 20)
+        self.assertEqual(high["coins"], 50)
+        self.assertEqual(late["coins"], 5)
+
+    def test_mystery_offer_is_daily_and_buy_once(self):
+        day = date(2026, 11, 3)
+        offer = mystery.daily_offer(day)
+        self.assertEqual(offer, mystery.daily_offer(day))
+        farm = {"coins": 1000, "seeds": {}}
+        ok, _msg = mystery.buy(farm, day)
+        self.assertTrue(ok)
+        self.assertEqual(farm["seeds"]["mystery"], 1)
+        self.assertFalse(mystery.buy(farm, day)[0])
+
+
+class MutationTests(unittest.TestCase):
+    def test_mutation_roll(self):
+        class LowRandom:
+            def random(self):
+                return 0.0
+
+        class HighRandom:
+            def random(self):
+                return 0.99
+
+        self.assertEqual(mutations.maybe_mutate("carrot", LowRandom()), "mouse_carrot")
+        self.assertIsNone(mutations.maybe_mutate("carrot", HighRandom()))
+        self.assertIsNone(mutations.maybe_mutate("weed", LowRandom()))
+
+
+class FurnitureTests(unittest.TestCase):
+    def test_buy_and_toggle_display(self):
+        farm = {"coins": 200}
+        pet = {}
+        ok, _msg = furniture.buy(farm, pet, "coffee")
+        self.assertTrue(ok)
+        self.assertIn("coffee", furniture.owned(pet))
+        self.assertIn("coffee", furniture.active(pet))
+        self.assertFalse(furniture.toggle(pet, "coffee"))
+        self.assertNotIn("coffee", furniture.active(pet))
+        self.assertTrue(furniture.toggle(pet, "coffee"))
+
 
 class PetTests(unittest.TestCase):
     def setUp(self):
@@ -252,7 +441,7 @@ class PetTests(unittest.TestCase):
         self.assertGreater(self.p["energy"], 20)
 
     def test_skins_by_level(self):
-        self.assertEqual(pet.skins_available(0), ["cream"])
+        self.assertEqual(pet.skins_available(0), ["cream", "leo"])
         self.assertIn("mint", pet.skins_available(90))
 
 
@@ -282,6 +471,9 @@ class StoreTests(unittest.TestCase):
             self.assertTrue(any(n["id"] == "x" for n in s2.notes))
             self.assertIn("morning_start", s2.settings)
             self.assertGreaterEqual(len(s2.farm["plots"]), 6)
+            for todo in s2.todos:
+                self.assertIn("remind_at", todo)
+                self.assertIn("reminded", todo)
             self.assertIn("cat", ("cat", "pomeranian"))
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
@@ -315,6 +507,21 @@ class StoreTests(unittest.TestCase):
             self.assertIsInstance(s.data, dict)
             self.assertTrue(path.exists())
             self.assertTrue(any(p.name.startswith("data.corrupt-") for p in tmp.iterdir()))
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_corrupt_main_recovers_from_backup(self):
+        tmp = self._temp_dir()
+        try:
+            path = tmp / "data.json"
+            good = store.default_data()
+            good["farm"]["coins"] = 987
+            (tmp / "data.bak").write_text(json.dumps(good, ensure_ascii=False), encoding="utf-8")
+            path.write_text("{ broken", encoding="utf-8")
+            s = store.Store(path)
+            self.assertEqual(s.farm["coins"], 987)
+            self.assertTrue(s.recovered_from_backup)
+            self.assertTrue(s.notice)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 

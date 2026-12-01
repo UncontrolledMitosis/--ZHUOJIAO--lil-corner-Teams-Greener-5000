@@ -10,6 +10,8 @@ import time
 from pathlib import Path
 from typing import Optional
 
+import hashlib
+
 
 def _pid_alive(pid: int) -> bool:
     if pid <= 0:
@@ -22,6 +24,12 @@ def _pid_alive(pid: int) -> bool:
             PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
             STILL_ACTIVE = 259
             kernel32 = ctypes.windll.kernel32
+            kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+            kernel32.OpenProcess.restype = wintypes.HANDLE
+            kernel32.GetExitCodeProcess.argtypes = [wintypes.HANDLE,
+                                                    ctypes.POINTER(wintypes.DWORD)]
+            kernel32.GetExitCodeProcess.restype = wintypes.BOOL
+            kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
             handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid))
             if not handle:
                 return False
@@ -46,11 +54,53 @@ class SingleInstance:
         self.request_path = self.folder / "show.request"
         self.owned = False
         self._pid = os.getpid()
+        self._mutex = None
+        digest = hashlib.md5(str(self.folder.resolve()).encode("utf-8")).hexdigest()[:16]
+        self._mutex_name = f"Local\\ZhuoJiao_{digest}"
+
+    def _acquire_mutex(self) -> bool:
+        """Windows 命名互斥体：比文件锁更可靠地保证只有一个实例。"""
+        if os.name != "nt":
+            return True
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            kernel32 = ctypes.windll.kernel32
+            kernel32.CreateMutexW.argtypes = [ctypes.c_void_p, wintypes.BOOL,
+                                              wintypes.LPCWSTR]
+            kernel32.CreateMutexW.restype = wintypes.HANDLE
+            kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+            handle = kernel32.CreateMutexW(None, False, self._mutex_name)
+            if not handle:
+                return True
+            if kernel32.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
+                kernel32.CloseHandle(handle)
+                return False
+            self._mutex = handle
+        except Exception:
+            pass
+        return True
+
+    def _close_mutex(self):
+        if self._mutex is None:
+            return
+        try:
+            import ctypes
+
+            ctypes.windll.kernel32.CloseHandle(self._mutex)
+        except Exception:
+            pass
+        self._mutex = None
 
     def acquire(self) -> bool:
         """返回 True 表示自己是唯一实例；False 表示已有一个在跑。"""
+        if not self._acquire_mutex():
+            self._request_show()
+            return False
         data = self._read()
         if data and data.get("pid") and _pid_alive(int(data["pid"])):
+            self._close_mutex()
             self._request_show()
             return False
         self._write()
@@ -90,6 +140,7 @@ class SingleInstance:
         return True
 
     def release(self):
+        self._close_mutex()
         if not self.owned:
             return
         data = self._read()

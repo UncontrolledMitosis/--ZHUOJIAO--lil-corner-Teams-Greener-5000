@@ -1,0 +1,32 @@
+/* Append after the supplied existing rules. No HTML IDs or colors changed. */
+/* Reserve a separate second row ONLY on titles that contain page actions. */
+.page-title:has(> .page-actions) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 20px;
+  row-gap: 4px;
+}
+
+.page-title:has(> .page-actions) > div:first-child {
+  min-width: 0;
+}
+
+.page-title > .page-actions {
+  grid-column: 1;
+  grid-row: 2;
+  justify-self: start;
+  align-items: center;
+  height: 20px;
+  padding-top: 0;
+  gap: 16px;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 20px;
+}
+
+/* Existing stacking is retained, not increased. Explicit click behavior. */
+.window-actions,
+.window-actions button,
+.menu-popover {
+  pointer-events: auto;
+}

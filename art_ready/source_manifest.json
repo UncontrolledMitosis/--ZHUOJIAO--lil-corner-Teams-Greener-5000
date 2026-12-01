@@ -1,0 +1,385 @@
+{
+  "schema_version": 1,
+  "assets": [
+    {
+      "file": "assets/dirt_plain.png",
+      "size": [
+        320,
+        240
+      ],
+      "mode": "RGBA",
+      "alpha_zero_rgb": "nearest opaque subject color extended",
+      "anchor": [
+        160.0,
+        120.0
+      ],
+      "subject_bbox": [
+        18,
+        91,
+        302,
+        149
+      ],
+      "runtime_verified": false
+    },
+    {
+      "file": "assets/dirt_watered.png",
+      "size": [
+        320,
+        240
+      ],
+      "mode": "RGBA",
+      "alpha_zero_rgb": "nearest opaque subject color extended",
+      "anchor": [
+        160.0,
+        120.0
+      ],
+      "subject_bbox": [
+        18,
+        91,
+        302,
+        149
+      ],
+      "runtime_verified": false
+    },
+    {
+      "file": "assets/carrot_stage_01.png",
+      "size": [
+        320,
+        320
+      ],
+      "mode": "RGBA",
+      "alpha_zero_rgb": "nearest opaque subject color extended",
+      "anchor": [
+        160.0,
+        286
+      ],
+      "subject_bbox": [
+        42,
+        153,
+        278,
+        286
+      ],
+      "runtime_verified": false
+    },
+    {
+      "file": "assets/wheat_stage_01.png",
+      "size": [
+        320,
+        320
+      ],
+      "mode": "RGBA",
+      "alpha_zero_rgb": "nearest opaque subject color extended",
+      "anchor": [
+        160.0,
+        286
+      ],
+      "subject_bbox": [
+        107,
+        76,
+        213,
+        286
+      ],
+      "runtime_verified": false
+    },
+    {
+      "file": "assets/berry_stage_01.png",
+      "size": [
+        320,
+        320
+      ],
+      "mode": "RGBA",
+      "alpha_zero_rgb": "nearest opaque subject color extended",
+      "anchor": [
+        160.0,
+        286
+      ],
+      "subject_bbox": [
+        42,
+        103,
+        278,
+        286
+      ],
+      "runtime_verified": false
+    },
+    {
+      "file": "assets/carrot_stage_02.png",
+      "size": [
+        320,
+        320
+      ],
+      "mode": "RGBA",
+      "alpha_zero_rgb": "nearest opaque subject color extended",
+      "anchor": [
+        160.0,
+        286
+      ],
+      "subject_bbox": [
+        42,
+        52,
+        278,
+        286
+      ],
+      "runtime_verified": false
+    },
+    {
+      "file": "assets/wheat_stage_02.png",
+      "size": [
+        320,
+        320
+      ],
+      "mode": "RGBA",
+      "alpha_zero_rgb": "nearest opaque subject color extended",
+      "anchor": [
+        160.0,
+        286
+      ],
+      "subject_bbox": [
+        75,
+        44,
+        244,
+        286
+      ],
+      "runtime_verified": false
+    },
+    {
+      "file": "assets/berry_stage_02.png",
+      "size": [
+        320,
+        320
+      ],
+      "mode": "RGBA",
+      "alpha_zero_rgb": "nearest opaque subject color extended",
+      "anchor": [
+        160.0,
+        286
+      ],
+      "subject_bbox": [
+        42,
+        62,
+        278,
+        286
+      ],
+      "runtime_verified": false
+    },
+    {
+      "file": "assets/arowana_gold.png",
+      "size": [
+        320,
+        240
+      ],
+      "mode": "RGBA",
+      "alpha_zero_rgb": "nearest opaque subject color extended",
+      "anchor": [
+        160,
+        120
+      ],
+      "subject_bbox": [
+        18,
+        54,
+        302,
+        185
+      ],
+      "runtime_verified": false
+    },
+    {
+      "file": "assets/pumpkin_stage_01.png",
+      "size": [
+        320,
+        320
+      ],
+      "mode": "RGBA",
+      "alpha_zero_rgb": "nearest opaque subject color extended",
+      "anchor": [
+        160.0,
+        286
+      ],
+      "subject_bbox": [
+        48,
+        177,
+        272,
+        286
+      ],
+      "runtime_verified": false
+    },
+    {
+      "file": "assets/pumpkin_stage_02.png",
+      "size": [
+        320,
+        320
+      ],
+      "mode": "RGBA",
+      "alpha_zero_rgb": "nearest opaque subject color extended",
+      "anchor": [
+        160.0,
+        286
+      ],
+      "subject_bbox": [
+        36,
+        100,
+        284,
+        286
+      ],
+      "runtime_verified": false
+    },
+    {
+      "file": "assets/sunflower_stage_01.png",
+      "size": [
+        320,
+        320
+      ],
+      "mode": "RGBA",
+      "alpha_zero_rgb": "nearest opaque subject color extended",
+      "anchor": [
+        160.0,
+        286
+      ],
+      "subject_bbox": [
+        48,
+        139,
+        272,
+        286
+      ],
+      "runtime_verified": false
+    },
+    {
+      "file": "assets/sunflower_stage_02.png",
+      "size": [
+        320,
+        320
+      ],
+      "mode": "RGBA",
+      "alpha_zero_rgb": "nearest opaque subject color extended",
+      "anchor": [
+        160.0,
+        286
+      ],
+      "subject_bbox": [
+        48,
+        50,
+        271,
+        286
+      ],
+      "runtime_verified": false
+    },
+    {
+      "file": "assets/succulent_stage_01.png",
+      "size": [
+        320,
+        320
+      ],
+      "mode": "RGBA",
+      "alpha_zero_rgb": "nearest opaque subject color extended",
+      "anchor": [
+        160.0,
+        286
+      ],
+      "subject_bbox": [
+        48,
+        125,
+        272,
+        286
+      ],
+      "runtime_verified": false
+    },
+    {
+      "file": "assets/succulent_stage_02.png",
+      "size": [
+        320,
+        320
+      ],
+      "mode": "RGBA",
+      "alpha_zero_rgb": "nearest opaque subject color extended",
+      "anchor": [
+        160.0,
+        286
+      ],
+      "subject_bbox": [
+        36,
+        113,
+        284,
+        286
+      ],
+      "runtime_verified": false
+    },
+    {
+      "file": "assets/cactus_stage_01.png",
+      "size": [
+        320,
+        320
+      ],
+      "mode": "RGBA",
+      "alpha_zero_rgb": "nearest opaque subject color extended",
+      "anchor": [
+        160.0,
+        286
+      ],
+      "subject_bbox": [
+        48,
+        99,
+        272,
+        286
+      ],
+      "runtime_verified": false
+    },
+    {
+      "file": "assets/cactus_stage_02.png",
+      "size": [
+        320,
+        320
+      ],
+      "mode": "RGBA",
+      "alpha_zero_rgb": "nearest opaque subject color extended",
+      "anchor": [
+        160.0,
+        286
+      ],
+      "subject_bbox": [
+        68,
+        50,
+        252,
+        286
+      ],
+      "runtime_verified": false
+    },
+    {
+      "file": "assets/pothos_stage_01.png",
+      "size": [
+        320,
+        320
+      ],
+      "mode": "RGBA",
+      "alpha_zero_rgb": "nearest opaque subject color extended",
+      "anchor": [
+        160.0,
+        286
+      ],
+      "subject_bbox": [
+        83,
+        82,
+        236,
+        286
+      ],
+      "runtime_verified": false
+    },
+    {
+      "file": "assets/pothos_stage_02.png",
+      "size": [
+        320,
+        320
+      ],
+      "mode": "RGBA",
+      "alpha_zero_rgb": "nearest opaque subject color extended",
+      "anchor": [
+        160.0,
+        286
+      ],
+      "subject_bbox": [
+        36,
+        77,
+        284,
+        286
+      ],
+      "runtime_verified": false
+    }
+  ]
+}

@@ -7,31 +7,70 @@ from . import theme
 
 
 class Card(tk.Frame):
-    """白底、一像素描边的卡片。"""
+    """圆角卡片。内容放在 .body，四周保留内边距。"""
 
     def __init__(self, master, padding=14, bg=None, **kw):
-        super().__init__(
-            master,
-            bg=bg or theme.CARD,
-            bd=0,
-            highlightthickness=1,
-            highlightbackground=theme.BORDER,
-            highlightcolor=theme.BORDER,
-            **kw,
+        try:
+            parent_bg = master.cget("bg")
+        except Exception:
+            parent_bg = theme.BG
+        super().__init__(master, bg=parent_bg, bd=0, highlightthickness=0, **kw)
+        self._card_bg = bg or theme.CARD
+        self._pad = theme.px(padding)
+        self._radius = theme.px(18)
+        self.canvas = tk.Canvas(self, bg=parent_bg, bd=0, highlightthickness=0)
+        self.canvas.pack(fill="both", expand=True)
+        self.body = tk.Frame(self.canvas, bg=self._card_bg, bd=0)
+        self._win = self.canvas.create_window(self._pad, self._pad, anchor="nw", window=self.body)
+        self.body.bind("<Configure>", self._sync)
+        self.canvas.bind("<Configure>", self._on_canvas)
+        self.after_idle(self._sync)
+
+    def _sync(self, _event=None):
+        if not self.winfo_exists():
+            return
+        width = max(1, self.body.winfo_reqwidth())
+        height = max(1, self.body.winfo_reqheight())
+        self.canvas.configure(width=width + self._pad * 2, height=height + self._pad * 2)
+        self.canvas.itemconfigure(self._win, width=width)
+        self._draw()
+
+    def _on_canvas(self, event):
+        width = max(1, event.width - self._pad * 2)
+        self.canvas.itemconfigure(self._win, width=width)
+        self._draw()
+
+    def _draw(self):
+        w = max(1, self.canvas.winfo_width())
+        h = max(1, self.canvas.winfo_height())
+        r = min(self._radius, w // 2, h // 2)
+        self.canvas.delete("card-bg")
+        points = [
+            r, 0, w - r, 0, w, r, w, h - r, w - r, h,
+            r, h, 0, h - r, 0, r, r, 0,
+        ]
+        self.canvas.create_polygon(
+            points, smooth=True, splinesteps=24,
+            fill=self._card_bg, outline=theme.BORDER, width=1,
+            tags="card-bg",
         )
-        self.body = tk.Frame(self, bg=bg or theme.CARD, bd=0)
-        self.body.pack(fill="both", expand=True, padx=theme.px(padding), pady=theme.px(padding))
+        self.canvas.tag_lower("card-bg")
 
 
-_KIND_COLORS = {
-    # kind: (bg, fg, hover)
-    "primary": (theme.ACCENT, theme.WHITE, theme.ACCENT_DARK),
-    "soft": (theme.ACCENT_SOFT, theme.ACCENT, "#DCE7FD"),
-    "ghost": (None, theme.TEXT_SUB, "#EEF2F9"),
-    "danger": (theme.RED_SOFT, theme.RED, "#F6D9D8"),
-    "success": (theme.GREEN_SOFT, theme.GREEN, "#D5EFE1"),
-    "dark": (theme.TEXT, theme.WHITE, "#33415A"),
-}
+def _kind_colors(kind):
+    """按当前主题动态取色，避免切换主题后按钮还停留在旧配色。"""
+    accent = theme.ACCENT
+    lum = 0.299 * int(accent[1:3], 16) + 0.587 * int(accent[3:5], 16) + 0.114 * int(accent[5:7], 16)
+    on_accent = theme.BG if lum > 165 else theme.WHITE
+    return {
+        "primary": (accent, on_accent, theme.ACCENT_DARK),
+        "soft": (theme.ACCENT_SOFT, accent, theme.BORDER),
+        "ghost": (None, theme.TEXT_SUB, theme.CARD_SOFT),
+        "danger": (theme.RED_SOFT, theme.RED, theme.BORDER),
+        "success": (theme.GREEN_SOFT, theme.GREEN, theme.BORDER),
+        "dark": (theme.TEXT, theme.BG, theme.TEXT_SUB),
+    }.get(kind, (theme.ACCENT_SOFT, accent, theme.BORDER))
+
 
 
 class FlatButton(tk.Label):
@@ -52,7 +91,7 @@ class FlatButton(tk.Label):
     ):
         self._kind = kind
         self._base_bg = bg or theme.CARD
-        base, fg, _hover = _KIND_COLORS.get(kind, _KIND_COLORS["soft"])
+        base, fg, _hover = _kind_colors(kind)
         super().__init__(
             master,
             text=text,
@@ -73,7 +112,7 @@ class FlatButton(tk.Label):
 
     # -- 外观 -------------------------------------------------------
     def _idle_colors(self):
-        base, fg, hover = _KIND_COLORS.get(self._kind, _KIND_COLORS["soft"])
+        base, fg, hover = _kind_colors(self._kind)
         return base or self._base_bg, fg, hover
 
     def _enter(self, _event=None):
@@ -499,6 +538,8 @@ class ContextMenu(tk.Toplevel):
         self.configure(bg=theme.BORDER)
         self._base_width = width
         self._pos = (0, 0)
+        self._root_bind = None
+        self._root = None
         self._outer = tk.Frame(self, bg=theme.BORDER)
         self._outer.pack(fill="both", expand=True)
         self._card = tk.Frame(self._outer, bg=theme.CARD)
@@ -600,17 +641,34 @@ class ContextMenu(tk.Toplevel):
         self.deiconify()
         self.lift()
         self.attributes("-topmost", True)
+        self.after(10, self._bind_root)
         self.after(theme.px(20), self._take_focus)
+
+    def _bind_root(self):
+        if not self.winfo_exists():
+            return
+        root = self.master
+        while root.master is not None:
+            root = root.master
+        self._root = root
+        self._root_bind = root.bind("<Button-1>", self._root_click, add="+")
+
+    def _root_click(self, event):
+        if str(event.widget).startswith(str(self)):
+            return
+        self.close()
 
     def _take_focus(self):
         try:
-            self.grab_set()
+            # 不要 grab_set：菜单一旦被遮挡/丢焦点，主窗口会像死机一样点不动。
             self.focus_force()
             self.lift()
         except Exception:
             pass
 
     def _fit(self):
+        if not self.winfo_exists():
+            return
         self.update_idletasks()
         width = theme.px(self._base_width)
         height = self._card.winfo_reqheight() + 2
@@ -630,7 +688,7 @@ class ContextMenu(tk.Toplevel):
             except Exception:
                 keep = False
         if keep:
-            self._fit()
+            self.after_idle(self._fit)
         else:
             self.close()
 
@@ -640,6 +698,12 @@ class ContextMenu(tk.Toplevel):
             self.close()
 
     def close(self):
+        if self._root_bind is not None and self._root is not None:
+            try:
+                self._root.unbind("<Button-1>", self._root_bind)
+            except Exception:
+                pass
+            self._root_bind = None
         try:
             self.grab_release()
         except Exception:

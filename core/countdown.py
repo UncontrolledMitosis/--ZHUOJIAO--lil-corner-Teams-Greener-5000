@@ -226,7 +226,7 @@ def compute(now: datetime, settings: Dict) -> ClockState:
             phase="morning",
             title="上午工作中",
             clock=fmt_hms(gap),
-            sub=f"{lunch_text} · 有效工作还剩 {human(work_remaining)}",
+            sub=f"{lunch_text} · 距离下班 {human(day_remaining)}",
             progress=progress,
             target=blocks["morning_end"],
             remaining=int(gap),
@@ -280,12 +280,12 @@ def compute(now: datetime, settings: Dict) -> ClockState:
             title="距离下班",
             clock=fmt_hms(gap),
             sub=f"下午 {fmt_hm(times['afternoon_start'])}-{fmt_hm(times['afternoon_end'])} · "
-                f"有效工作还剩 {human(work_remaining)}",
+                f"距离下班 {human(day_remaining)}",
             progress=progress,
             target=blocks["afternoon_end"],
             remaining=int(gap),
             accent=theme.ACCENT,
-            detail=f"今天已完成 {progress * 100:.0f}%，有效工作时间还剩 {human(work_remaining)}。",
+            detail=f"今天已完成 {progress * 100:.0f}%，距离下班 {human(day_remaining)}。",
             day_remaining=day_remaining,
             work_remaining=work_remaining,
         )
