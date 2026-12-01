@@ -169,6 +169,15 @@ python -X utf8 app_v2.py
 
 如果你觉得桌角有点用，可以请我喝杯咖啡。完全自愿，不影响任何功能。
 
-<img src="docs/readme/paypal-qr.png" alt="PayPal 收款二维码" width="220">
+<table>
+<tr>
+<td align="center"><strong>微信</strong></td>
+<td align="center"><strong>PayPal</strong></td>
+</tr>
+<tr>
+<td><img src="docs/readme/wechat-qr.png" alt="微信收款二维码" width="200"></td>
+<td><img src="docs/readme/paypal-qr.png" alt="PayPal 收款二维码" width="200"></td>
+</tr>
+</table>
 
-扫描上面的 PayPal 收款码即可。
+也可以先加微信聊聊想法、报个 bug，都欢迎。
