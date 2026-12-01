@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/UncontrolledMitosis/--ZHUOJIAO--lil-corner-Teams-Greener-5000/releases/latest">Download</a>
+  <a href="https://github.com/UncontrolledMitosis/zhuojiao-desktop/releases/latest">Download</a>
   ·
   <a href="README.md">中文</a>
 </p>

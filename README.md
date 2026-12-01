@@ -8,7 +8,7 @@ Windows 上的本地桌面陪伴工具：把下班倒计时、便笺、待办、
 
 ![桌角概览：下班倒计时、接下来要做的三件事，以及今天的心情](docs/readme/overview.png)
 
-**[下载 Windows 版](https://github.com/UncontrolledMitosis/--ZHUOJIAO--lil-corner-Teams-Greener-5000/releases/latest)** ·
+**[下载 Windows 版](https://github.com/UncontrolledMitosis/zhuojiao-desktop/releases/latest)** ·
 [怎么开始](#三步开始使用) ·
 [环境要求](#环境要求) ·
 [已知限制](#已知限制)
@@ -130,7 +130,7 @@ Python 依赖已经随包提供，**不需要联网、不需要 `pip install`**�
 - 动画是静态图 + 轻量形变，不是逐帧手绘动画。
 
 如果遇到问题，可以先看 `%APPDATA%\ZhuoJiao\error.log`，或在
-[Issues](https://github.com/UncontrolledMitosis/--ZHUOJIAO--lil-corner-Teams-Greener-5000/issues)
+[Issues](https://github.com/UncontrolledMitosis/zhuojiao-desktop/issues)
 里说说你遇到的情况。
 
 ## 后面想做的
