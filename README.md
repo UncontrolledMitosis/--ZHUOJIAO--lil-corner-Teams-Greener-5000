@@ -176,11 +176,11 @@ python -X utf8 app_v2.py
 
 <table>
 <tr>
-<td align="center"><strong>微信</strong></td>
+<td align="center"><strong>微信支付</strong></td>
 <td align="center"><strong>PayPal</strong></td>
 </tr>
 <tr>
-<td><img src="docs/readme/wechat-qr.png" alt="微信收款二维码" width="200"></td>
+<td><img src="docs/readme/wechat-qr.png" alt="微信支付收款二维码" width="200"></td>
 <td><img src="docs/readme/paypal-qr.png" alt="PayPal 收款二维码" width="200"></td>
 </tr>
 </table>
